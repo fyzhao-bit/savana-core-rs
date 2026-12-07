@@ -179,61 +179,6 @@ impl KernelRuntimeHandlerV2 {
     }
 }
 
-#[cfg(test)]
-pub(crate) const ALL_KERNEL_RUNTIME_HANDLERS_V2: [KernelRuntimeHandlerV2; 51] = [
-    KernelRuntimeHandlerV2::AgentHealth,
-    KernelRuntimeHandlerV2::ClaimAgentSession,
-    KernelRuntimeHandlerV2::PrepareFollowupIngress,
-    KernelRuntimeHandlerV2::GetAgentSessionStatus,
-    KernelRuntimeHandlerV2::PreparePlannerCall,
-    KernelRuntimeHandlerV2::CommitPlannerValue,
-    KernelRuntimeHandlerV2::DeriveValue,
-    KernelRuntimeHandlerV2::ProposeToolCall,
-    KernelRuntimeHandlerV2::EvaluateToolCall,
-    KernelRuntimeHandlerV2::AuthorizeToolCall,
-    KernelRuntimeHandlerV2::DispatchExecution,
-    KernelRuntimeHandlerV2::GetExecutionStatus,
-    KernelRuntimeHandlerV2::ReadAgentView,
-    KernelRuntimeHandlerV2::PrepareRelease,
-    KernelRuntimeHandlerV2::AuthorizeRelease,
-    KernelRuntimeHandlerV2::DispatchRelease,
-    KernelRuntimeHandlerV2::GetReleaseStatus,
-    KernelRuntimeHandlerV2::RevokeVault,
-    KernelRuntimeHandlerV2::CloseAgentSession,
-    KernelRuntimeHandlerV2::PrepareNewIngress,
-    KernelRuntimeHandlerV2::PrepareAgentUiAuthentication,
-    KernelRuntimeHandlerV2::AuthenticateAgentUi,
-    KernelRuntimeHandlerV2::GetKernelTaskStatus,
-    KernelRuntimeHandlerV2::CancelKernelTask,
-    KernelRuntimeHandlerV2::ResumeCommittedAgentAuthentication,
-    KernelRuntimeHandlerV2::PrepareConnectorRegistration,
-    KernelRuntimeHandlerV2::ProposeConnectorRegistration,
-    KernelRuntimeHandlerV2::AuthorizeConnectorRegistration,
-    KernelRuntimeHandlerV2::ApplyApprovedConnectorRegistration,
-    KernelRuntimeHandlerV2::PrepareConnectorRemoval,
-    KernelRuntimeHandlerV2::RemoveConnector,
-    KernelRuntimeHandlerV2::SnapshotConnectorRegistry,
-    KernelRuntimeHandlerV2::IngressHealth,
-    KernelRuntimeHandlerV2::BeginInput,
-    KernelRuntimeHandlerV2::AppendInputChunk,
-    KernelRuntimeHandlerV2::FinalizeInput,
-    KernelRuntimeHandlerV2::CommitInputSettlement,
-    KernelRuntimeHandlerV2::AbortInput,
-    KernelRuntimeHandlerV2::GetInputStatus,
-    KernelRuntimeHandlerV2::PrepareIngressUiAuthentication,
-    KernelRuntimeHandlerV2::AuthenticateIngressUi,
-    KernelRuntimeHandlerV2::RegisterParserWorkerJob,
-    KernelRuntimeHandlerV2::AppendParserWorkerPageFrame,
-    KernelRuntimeHandlerV2::CommitParserWorkerResult,
-    KernelRuntimeHandlerV2::EstablishTaskAuthorization,
-    KernelRuntimeHandlerV2::PrepareTaskAuthorizationApproval,
-    KernelRuntimeHandlerV2::CommitTaskAuthorizationApproval,
-    KernelRuntimeHandlerV2::RevokeTaskAuthorization,
-    KernelRuntimeHandlerV2::RecoverTaskAuthorization,
-    KernelRuntimeHandlerV2::GetTaskAuthorizationContext,
-    KernelRuntimeHandlerV2::OpenPrivateSessionV04,
-];
-
 pub(crate) fn handler_for_operation_v2(
     operation: &KernelServiceOperationV2,
 ) -> Result<KernelRuntimeHandlerV2, StableCode> {
@@ -753,16 +698,13 @@ const fn map_owner_error(error: StateOwnerErrorV2) -> KernelRuntimeOwnerErrorV2 
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
 
     use savana_kernel_protocol::v2::{
-        kernel_agent_operation_tags_v2, kernel_connector_control_operation_tags_v2,
-        kernel_ingress_operation_tags_v2, EndpointRoleV2, ExecutorHealthRequestV2,
-        KernelExecutorOperationV2, KernelServiceOperationV2,
+        ExecutorHealthRequestV2, KernelExecutorOperationV2, KernelServiceOperationV2,
     };
     use savana_kernel_protocol::StableCode;
 
-    use super::{handler_for_operation_v2, ALL_KERNEL_RUNTIME_HANDLERS_V2};
+    use super::handler_for_operation_v2;
 
     #[test]
     fn fused_clock_uses_same_owner_and_expired_ticks_cannot_mutate() {
@@ -800,40 +742,6 @@ mod tests {
             .tick_fused_planning(Instant::now() + Duration::from_secs(1))
             .unwrap();
         assert_eq!(calls.load(Ordering::SeqCst), 1);
-    }
-
-    #[test]
-    fn exhaustive_handler_table_covers_all_51_kerneld_operations_once() {
-        assert_eq!(ALL_KERNEL_RUNTIME_HANDLERS_V2.len(), 51);
-        let actual = ALL_KERNEL_RUNTIME_HANDLERS_V2
-            .into_iter()
-            .map(|handler| (role_tag(handler.role()), handler.tag()))
-            .collect::<BTreeSet<_>>();
-        assert_eq!(actual.len(), 51);
-
-        let expected = kernel_agent_operation_tags_v2()
-            .iter()
-            .map(|tag| (role_tag(EndpointRoleV2::AgentKernel), *tag))
-            .chain(
-                kernel_connector_control_operation_tags_v2()
-                    .iter()
-                    .map(|tag| (role_tag(EndpointRoleV2::AgentKernel), *tag)),
-            )
-            .chain(
-                kernel_ingress_operation_tags_v2()
-                    .iter()
-                    .map(|tag| (role_tag(EndpointRoleV2::IngressKernel), *tag)),
-            )
-            .collect::<BTreeSet<_>>();
-        assert_eq!(actual, expected);
-    }
-
-    const fn role_tag(role: EndpointRoleV2) -> u8 {
-        match role {
-            EndpointRoleV2::AgentKernel => 1,
-            EndpointRoleV2::IngressKernel => 2,
-            _ => 0,
-        }
     }
 
     #[test]

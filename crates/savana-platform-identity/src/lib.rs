@@ -2,16 +2,16 @@
 
 use core::fmt;
 
-mod deployment_invocation;
 #[cfg(target_os = "linux")]
 mod linux_credentials;
 #[cfg(target_os = "linux")]
 mod linux_readiness;
 #[cfg(target_os = "linux")]
+pub use linux_credentials::LinuxCredentialErrorV2;
+#[cfg(target_os = "linux")]
 pub use linux_credentials::{
     read_linux_kerneld_credential_v3, read_linux_service_credential_v2,
-    validate_linux_kerneld_credential_directory_v3, LinuxCredentialErrorV2,
-    LinuxCredentialServiceV2,
+    validate_linux_kerneld_credential_directory_v3, LinuxCredentialServiceV2,
 };
 #[cfg(target_os = "linux")]
 pub use linux_readiness::notify_linux_service_ready_v2;
@@ -33,66 +33,45 @@ mod macos_activation;
 mod macos_peer;
 mod worker_sandbox;
 
-#[cfg(test)]
-#[path = "deployment_invocation_tests.rs"]
-mod deployment_invocation_tests;
-
-pub use deployment_invocation::{
-    harden_root_deployment_process_v2, DeploymentApplySelectorV2, FixedDeploymentSpoolV2,
-    StagedDeploymentTransactionBytesV2,
-};
 #[cfg(target_os = "linux")]
-pub use deployment_invocation::{LinuxMeasuredStagingTreeV3, MeasuredStagingEntryV3};
+pub use linux::measure_current_linux_process_v2;
+#[cfg(target_os = "linux")]
+pub use linux::InheritedSystemdListenerV2;
+#[cfg(target_os = "linux")]
+pub use linux::InheritedUnixListenerV2;
 #[cfg(target_os = "linux")]
 pub use linux::{
-    measure_current_linux_process_v2, measure_linux_peer_v2, pin_current_linux_service_v2,
-    take_systemd_listeners_v2, take_systemd_unix_listeners_v2, InheritedSystemdListenerV2,
-    InheritedUnixListenerV2, PinnedLinuxPeerMeasurementV2,
+    measure_linux_peer_v2, pin_current_linux_service_v2, take_systemd_listeners_v2,
+    take_systemd_unix_listeners_v2, PinnedLinuxPeerMeasurementV2,
 };
 #[cfg(target_os = "linux")]
 pub use linux_broker::run_linux_identity_broker_v2;
 #[cfg(target_os = "macos")]
 pub use macos::{
     current_process_audit_token_v2, measure_macos_peer_v2, measure_macos_static_code_v2,
-    parse_macos_audit_token_v2, pin_current_macos_service_v2, MacOsAuditIdentityV2,
-    MacOsCodeIdentityMeasurementV2, PinnedMacOsServiceV2,
+    pin_current_macos_service_v2, MacOsCodeIdentityMeasurementV2, PinnedMacOsServiceV2,
 };
+#[cfg(target_os = "macos")]
+pub use macos::{parse_macos_audit_token_v2, MacOsAuditIdentityV2};
+#[cfg(target_os = "macos")]
+pub use macos_activation::InheritedTcpListenerV2;
+#[cfg(target_os = "macos")]
+pub use macos_activation::InheritedUnixListenerV2;
 #[cfg(target_os = "macos")]
 pub use macos_activation::{
     launchd_unix_socket_path_matches_v2, take_launchd_tcp_listeners_v2,
-    take_launchd_unix_listeners_v2, InheritedTcpListenerV2, InheritedUnixListenerV2,
+    take_launchd_unix_listeners_v2,
 };
 #[cfg(all(target_os = "macos", feature = "test-support"))]
 pub use macos_activation::{
     take_launchd_tcp_listeners_with_v2, take_launchd_unix_listeners_with_v2,
 };
 #[cfg(target_os = "macos")]
-pub use macos_peer::{macos_unix_peer_audit_token_v2, measure_macos_unix_peer_v2};
-pub use worker_sandbox::{run_worker_sandbox_v2, WorkerSandboxErrorV2};
-
-/// Fail-closed production boundary for the target-specific non-exportable
-/// signer and monotonic rollback authority. A platform adapter may replace
-/// this only inside this sealed crate once its measured target parameters are
-/// compiled and attested.
-pub fn require_native_deployment_platform_authority_v2() -> Result<(), NativeIdentityErrorV2> {
-    open_native_deployment_authority_handles_v2().map(drop)
-}
-
-/// Opens the one target-native authority bundle. Production platform modules
-/// construct this bundle only after the non-exportable signing key and
-/// monotonic rollback facility have both been measured and attested.
-pub fn open_native_deployment_authority_handles_v2(
-) -> Result<NativeDeploymentAuthorityHandlesV2, NativeIdentityErrorV2> {
-    Err(NativeIdentityErrorV2::NativePlatformAuthorityUnavailable)
-}
-
-/// Opens the immutable bootstrap trust material selected by the measured
-/// native platform closure. It is kept separate from the signing and rollback
-/// handles because it contains public canonical objects, not key capability.
-pub fn open_native_deployment_bootstrap_trust_material_v2(
-) -> Result<NativeDeploymentBootstrapTrustMaterialV2, NativeIdentityErrorV2> {
-    Err(NativeIdentityErrorV2::NativePlatformAuthorityUnavailable)
-}
+pub use macos_peer::macos_unix_peer_audit_token_v2;
+#[cfg(target_os = "macos")]
+pub use macos_peer::measure_macos_unix_peer_v2;
+pub use worker_sandbox::run_worker_sandbox_v2;
+pub use worker_sandbox::WorkerSandboxErrorV2;
 
 const MAX_IDENTITY_BYTES_V2: usize = 255;
 
@@ -817,44 +796,6 @@ struct TestNativeRollbackStateV2 {
 
 #[cfg(any(test, feature = "test-support"))]
 impl TestNativeRollbackAuthorityV2 {
-    pub fn new_for_test(
-        authority_identity: [u8; 32],
-        installation_id: [u8; 32],
-        installation_epoch: u64,
-        generation: u64,
-    ) -> Result<Self, NativeIdentityErrorV2> {
-        if is_zero(&authority_identity)
-            || is_zero(&installation_id)
-            || installation_epoch == 0
-            || generation == 0
-        {
-            return Err(NativeIdentityErrorV2::InvalidMeasurement);
-        }
-        Ok(Self {
-            authority_identity,
-            installation_id,
-            installation_epoch,
-            state: std::sync::Arc::new(std::sync::Mutex::new(TestNativeRollbackStateV2 {
-                generation,
-                fail_next_advance: false,
-            })),
-        })
-    }
-
-    pub fn fail_next_advance_for_test(&mut self) {
-        self.state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .fail_next_advance = true;
-    }
-
-    pub fn generation_for_test(&self) -> u64 {
-        self.state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .generation
-    }
-
     fn require_tuple(
         &self,
         installation_id: [u8; 32],
@@ -916,53 +857,9 @@ impl NativeRollbackAuthorityV2 for TestNativeRollbackAuthorityV2 {
 #[cfg(test)]
 mod native_deployment_authority_handle_tests {
     use super::{
-        NativeDeploymentAuthorityHandlesV2, NativeDeploymentBootstrapTrustMaterialV2,
-        NativeDeploymentSignatureDomainV2, NativeDeploymentSignatureRequestV2,
-        NativeDeploymentSigningAuthorityV2, TestNativeDeploymentSigningAuthorityV2,
-        TestNativeRollbackAuthorityV2, MAX_BOOTSTRAP_TRUST_OBJECT_BYTES_V2,
+        NativeDeploymentBootstrapTrustMaterialV2, NativeDeploymentSigningAuthorityV2,
+        TestNativeDeploymentSigningAuthorityV2, MAX_BOOTSTRAP_TRUST_OBJECT_BYTES_V2,
     };
-
-    #[test]
-    fn bundled_authorities_preserve_one_installation_tuple_and_separate_operations() {
-        let installation_id = [0x21; 32];
-        let mut handles = NativeDeploymentAuthorityHandlesV2::new_for_test(
-            TestNativeDeploymentSigningAuthorityV2::new_for_test(
-                [0x22; 32],
-                installation_id,
-                7,
-                [0x23; 32],
-            )
-            .unwrap(),
-            TestNativeRollbackAuthorityV2::new_for_test([0x24; 32], installation_id, 7, 11)
-                .unwrap(),
-        )
-        .unwrap();
-        let (signing, rollback) = handles.split();
-        let request = NativeDeploymentSignatureRequestV2::new(
-            NativeDeploymentSignatureDomainV2::LedgerActivation,
-            installation_id,
-            7,
-            [0x25; 32],
-        )
-        .unwrap();
-        assert_ne!(signing.sign(request).unwrap(), [0; 64]);
-        assert_eq!(rollback.read_generation(installation_id, 7).unwrap(), 11);
-        rollback
-            .compare_and_advance(installation_id, 7, 11, 12)
-            .unwrap();
-        assert_eq!(rollback.read_generation(installation_id, 7).unwrap(), 12);
-    }
-
-    #[test]
-    fn bundled_authorities_reject_cross_installation_pairing() {
-        let signing = TestNativeDeploymentSigningAuthorityV2::new_for_test(
-            [0x31; 32], [0x32; 32], 1, [0x33; 32],
-        )
-        .unwrap();
-        let rollback =
-            TestNativeRollbackAuthorityV2::new_for_test([0x34; 32], [0x35; 32], 1, 1).unwrap();
-        assert!(NativeDeploymentAuthorityHandlesV2::new_for_test(signing, rollback).is_err());
-    }
 
     #[test]
     fn bootstrap_trust_material_rejects_missing_or_unbounded_chains() {

@@ -36,6 +36,7 @@ pub enum ExecdStateOwnerErrorV2 {
     Runtime(ExecdRuntimeErrorV2),
 }
 
+#[allow(dead_code)] // parts of this type lost their last reader in the dead-code pass
 enum ExecdOwnerCommandV2 {
     Query(Nonce32V2),
     SealedExecutionEnvelope(Nonce32V2),
@@ -527,13 +528,6 @@ impl ExecdStateOwnerV2 {
             },
             deadline,
         )? {
-            ExecdOwnerResponseV2::Unit => Ok(()),
-            _ => Err(ExecdStateOwnerErrorV2::Unavailable),
-        }
-    }
-
-    pub fn fence(&self, deadline: Instant) -> Result<(), ExecdStateOwnerErrorV2> {
-        match self.request(ExecdOwnerCommandV2::Fence(deadline), deadline)? {
             ExecdOwnerResponseV2::Unit => Ok(()),
             _ => Err(ExecdStateOwnerErrorV2::Unavailable),
         }

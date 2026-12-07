@@ -81,18 +81,6 @@ impl ExecdConnectorRegistryTrustV2 {
             genesis,
         })
     }
-
-    pub const fn installation_id(&self) -> Digest32V2 {
-        self.installation_id
-    }
-
-    pub const fn scope(&self) -> ConnectorRegistrySyncScopeV2 {
-        self.scope
-    }
-
-    pub const fn genesis(&self) -> &ConnectorRegistryStateV2 {
-        &self.genesis
-    }
 }
 
 /// Execd's independently verified, durable registry owner. Sync publication
@@ -153,10 +141,6 @@ impl ExecdConnectorRegistryV2 {
             store: Mutex::new(store),
             poisoned: AtomicBool::new(false),
         })
-    }
-
-    pub const fn authenticated_scope(&self) -> ConnectorRegistrySyncScopeV2 {
-        self.trust.scope
     }
 
     pub fn synchronize(
@@ -329,14 +313,6 @@ impl std::fmt::Debug for ExecdConnectorRegistryGuardV2<'_> {
 }
 
 impl ExecdConnectorRegistryGuardV2<'_> {
-    pub fn head_digest(&self) -> Digest32V2 {
-        self.guard.head_digest()
-    }
-
-    pub fn sequence(&self) -> u64 {
-        self.guard.sequence()
-    }
-
     pub fn active_host_allowlist(&self) -> &[BoundedConnectorHostV2] {
         self.guard.user_host_allowlist()
     }

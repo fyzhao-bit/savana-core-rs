@@ -2,7 +2,6 @@
 //! NOT execution permissions or declassified output. No wire format is exposed.
 use super::{ContinuationDispatchPolicyV04, ContinuationResourceFactV04, G4Error};
 use savana_continuation_core::ledger::{Reservation, ResourceKey};
-use savana_kernel_protocol::v2::{Digest32V2, Nonce32V2};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -97,24 +96,7 @@ impl std::fmt::Debug for ManagedExecutionSnapshotV04 {
     }
 }
 impl ManagedExecutionSnapshotV04 {
-    pub fn execution_nonce(&self) -> Nonce32V2 {
-        Nonce32V2::new(self.stored.body.execution)
-    }
-    pub fn resource(&self) -> ResourceKey {
-        self.stored.body.resource
-    }
-    pub fn revision(&self) -> u64 {
-        self.stored.body.revision
-    }
-    pub fn label(&self) -> &str {
-        &self.stored.body.label
-    }
     pub fn content(&self) -> &[u8] {
         &self.stored.body.content
-    }
-    /// Private integrity commitment. It is not safe public metadata: it commits
-    /// private content and identities and must stay within the trusted boundary.
-    pub fn commitment(&self) -> Digest32V2 {
-        Digest32V2::new(self.stored.commitment)
     }
 }

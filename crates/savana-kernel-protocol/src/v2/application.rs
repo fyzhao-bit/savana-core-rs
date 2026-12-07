@@ -612,20 +612,6 @@ pub const fn kernel_service_operation_has_error_contract_v2(
     error_set_for(role, tag).is_some()
 }
 
-/// Checks one public error against the frozen contract for an authenticated
-/// role/tag pair. This exposes contract metadata only; it does not create a
-/// response or grant dispatch authority.
-pub const fn kernel_service_public_error_is_allowed_v2(
-    role: EndpointRoleV2,
-    tag: u16,
-    code: PublicStableCodeV2,
-) -> bool {
-    match error_set_for(role, tag) {
-        Some(error_set) => error_set.allows(code),
-        None => false,
-    }
-}
-
 fn validate_response_identity(
     role: EndpointRoleV2,
     request_id: RequestIdV2,

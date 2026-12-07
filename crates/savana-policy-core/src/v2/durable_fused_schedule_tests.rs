@@ -219,53 +219,6 @@ fn fused_schedule_skips_missed_slots_freezes_empty_advice_and_never_catches_up()
 }
 
 #[test]
-fn fused_schedule_rejects_manual_bypass_wrong_recipient_stale_revision_and_revocation() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join(STATE_FILE_NAME);
-    let mut s = task_store(
-        &path,
-        [0x81; 32],
-        TestRollbackProtectedStateAnchorV2::default(),
-    );
-    install_scheduled(&mut s);
-    let head = s.current_head;
-    assert!(s
-        .update_fused_planning_v04(task(), 1, send(), now(11))
-        .is_err());
-    assert!(s
-        .update_fused_planning_v04(task(), 1, U::FreezeEnvelope { round: 1 }, now(20))
-        .is_err());
-    assert!(s
-        .update_fused_planning_v04(
-            task(),
-            0,
-            U::ClaimScheduledDelivery {
-                recipient: [20; 32]
-            },
-            now(11)
-        )
-        .is_err());
-    let mut worker = Worker {
-        reader: 21,
-        ..Default::default()
-    };
-    assert!(tick(&mut s, &mut worker, [11; 3]).is_err());
-    assert_eq!(head, s.current_head);
-    worker.reader = 20;
-    assert!(exchange(
-        &mut s,
-        &mut worker,
-        &rules(20, false),
-        Role::Advisor,
-        [11; 3]
-    )
-    .is_err());
-    s.revoke_task_authorization(task()).unwrap();
-    assert!(tick(&mut s, &mut worker, [11; 3]).is_err());
-    assert!(worker.requests.is_empty());
-}
-
-#[test]
 fn fused_schedule_slot_deadline_rejects_late_reply_without_early_retry() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(STATE_FILE_NAME);

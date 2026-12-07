@@ -122,10 +122,6 @@ impl DispatchQuotaCounterV2 {
     pub const fn reserved(self) -> u32 {
         self.reserved
     }
-
-    pub const fn spent(self) -> u32 {
-        self.spent
-    }
 }
 
 impl<C> minicbor::Encode<C> for DispatchQuotaCounterV2 {
@@ -199,11 +195,6 @@ impl AuthenticatedEffectDispositionV2 {
 
     pub(crate) const fn kind(self) -> AuthenticatedEffectDispositionKindV2 {
         self.0
-    }
-
-    #[cfg(test)]
-    pub(crate) const fn effect_started_for_test() -> Self {
-        Self::from_verified_effect_started_receipt()
     }
 
     #[cfg(test)]
@@ -299,14 +290,6 @@ impl DispatchQuotaReservationV2 {
             },
         ))
     }
-
-    pub const fn state(self) -> DispatchQuotaReservationStateV2 {
-        self.state
-    }
-
-    pub const fn quota_subject(self) -> DispatchQuotaSubjectV2 {
-        self.quota_subject
-    }
 }
 
 impl<C> minicbor::Encode<C> for DispatchQuotaReservationV2 {
@@ -361,19 +344,7 @@ pub struct DispatchQuotaMutationV2 {
     reservation_state: DispatchQuotaReservationStateV2,
 }
 
-impl DispatchQuotaMutationV2 {
-    pub const fn kind(self) -> DispatchQuotaMutationKindV2 {
-        self.kind
-    }
-
-    pub const fn counter(self) -> DispatchQuotaCounterV2 {
-        self.counter
-    }
-
-    pub const fn reservation_state(self) -> DispatchQuotaReservationStateV2 {
-        self.reservation_state
-    }
-}
+impl DispatchQuotaMutationV2 {}
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct DispatchQuotaCounterEntryV2 {

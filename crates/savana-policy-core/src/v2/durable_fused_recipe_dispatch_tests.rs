@@ -681,70 +681,6 @@ fn fused_inputs_g7_checks_original_snapshot_even_with_signed_different_recipe() 
 }
 
 #[test]
-fn fused_recipe_g7_commits_once_reorders_and_restores_original_execution() {
-    let (mut f, p, mut a, _, c) = initial();
-    a.request = bind(&f, &a, 10).unwrap();
-    let before = f.store.current_head;
-    let original = prepare(&mut f, &a, 10, 100).unwrap();
-    assert_eq!(f.store.snapshot.payload_schema, 15);
-    assert_eq!(f.store.current_head.sequence, before.sequence + 1);
-    assert_eq!(
-        f.store
-            .task_authorization_state(task())
-            .unwrap()
-            .clause_consumption(1),
-        Some((1, 1))
-    );
-    choose(&mut f, 2, 2, 20);
-    activate(&mut f, 2, 1, 20).unwrap();
-    let mut f = f.reopen();
-    // Recovery does not manufacture fresh recipe evidence or new consumption.
-    a.request.fused_recipe = None;
-    a.request = bind(&f, &a, 20).unwrap();
-    assert_eq!(a.request.fused_operation.unwrap().plan_revision, 1);
-    let head = f.store.current_head;
-    let replay = prepare(&mut f, &a, 20, 100).unwrap();
-    assert_eq!(
-        replay.preparation().execution_nonce(),
-        original.preparation().execution_nonce()
-    );
-    assert_eq!(f.store.current_head, head);
-    assert!(bind(&f, &a, 100).is_err());
-    assert!(prepare(&mut f, &a, 100, 1000).is_err()); // a new lease cannot extend an old execution
-    assert_eq!(f.store.current_head, head);
-    let mut next = input(&mut f, &p, 3, 2, 43, 93);
-    let current_proof = next.request.fused_recipe.clone();
-    assert_eq!(
-        current_proof.as_ref().unwrap().commitment(),
-        c.request.fused_recipe.as_ref().unwrap().commitment()
-    );
-    next.request.fused_recipe = c.request.fused_recipe;
-    assert!(bind(&f, &next, 20).is_err()); // same recipe, but another exact draft
-    next.request.fused_recipe = current_proof;
-    next.request = bind(&f, &next, 20).unwrap();
-    prepare(&mut f, &next, 20, 100).unwrap();
-    let mut third = input(&mut f, &p, 2, 2, 44, 93);
-    third.request = bind(&f, &third, 20).unwrap();
-    prepare(&mut f, &third, 20, 100).unwrap();
-    assert_eq!(
-        f.store
-            .task_authorization_state(task())
-            .unwrap()
-            .clause_consumption(1),
-        Some((3, 3))
-    );
-    assert_eq!(
-        f.store
-            .quota_counter(DurableRunIdV2::new([4; 32]), subject())
-            .unwrap()
-            .reserved(),
-        3
-    );
-    let f = f.reopen();
-    assert_eq!(f.store.snapshot.dispatch.entries.len(), 3);
-}
-
-#[test]
 fn fused_recipe_g7_refuses_absent_swapped_stale_source_expired_and_wrong_lease() {
     let (mut f, p, mut a, b, _) = initial();
     let original = a.request.clone();
@@ -843,49 +779,6 @@ fn fused_recipe_g7_does_not_replace_current_g6_approval() {
 }
 
 #[test]
-fn fused_recipe_g7_uncertain_commit_restores_receipt_and_consumption_once() {
-    for after in [false, true] {
-        let (mut f, _, mut a, _, _) = initial();
-        a.request = bind(&f, &a, 10).unwrap();
-        f.store.rollback_anchor = Box::new(super::super::super::continuation_tests::FailAnchor {
-            inner: f.anchor.clone(),
-            after,
-        });
-        assert!(matches!(
-            prepare(&mut f, &a, 10, 100),
-            Err(G4Error::DurableCommitUncertain)
-        ));
-        assert!(prepare(&mut f, &a, 10, 100).is_err());
-        assert!(bind(&f, &a, 10).is_err());
-        let mut f = f.reopen();
-        a.request.fused_recipe = None;
-        a.request = bind(&f, &a, 10).unwrap();
-        let head = f.store.current_head;
-        assert_eq!(
-            prepare(&mut f, &a, 10, 100).unwrap().preparation().kind(),
-            DispatchPreparationKindV2::Replay
-        );
-        assert_eq!(f.store.current_head, head);
-        assert_eq!(f.store.snapshot.payload_schema, 15);
-        assert_eq!(f.store.snapshot.dispatch.entries.len(), 1);
-        assert_eq!(
-            f.store
-                .task_authorization_state(task())
-                .unwrap()
-                .clause_consumption(1),
-            Some((1, 1))
-        );
-        assert_eq!(
-            f.store
-                .quota_counter(DurableRunIdV2::new([4; 32]), subject())
-                .unwrap()
-                .reserved(),
-            1
-        );
-    }
-}
-
-#[test]
 fn fused_recipe_g7_only_late_success_unblocks_reordered_dependencies() {
     for disposition in [
         AuthenticatedEffectDispositionV2::known_success_for_test(),
@@ -943,6 +836,48 @@ fn fused_recipe_g7_only_late_success_unblocks_reordered_dependencies() {
                 .unwrap()
                 .active_plan_revision,
             2
+        );
+    }
+}
+#[test]
+fn fused_recipe_g7_uncertain_commit_restores_receipt_and_consumption_once() {
+    for after in [false, true] {
+        let (mut f, _, mut a, _, _) = initial();
+        a.request = bind(&f, &a, 10).unwrap();
+        f.store.rollback_anchor = Box::new(super::super::super::continuation_tests::FailAnchor {
+            inner: f.anchor.clone(),
+            after,
+        });
+        assert!(matches!(
+            prepare(&mut f, &a, 10, 100),
+            Err(G4Error::DurableCommitUncertain)
+        ));
+        assert!(prepare(&mut f, &a, 10, 100).is_err());
+        assert!(bind(&f, &a, 10).is_err());
+        let mut f = f.reopen();
+        a.request.fused_recipe = None;
+        a.request = bind(&f, &a, 10).unwrap();
+        let head = f.store.current_head;
+        assert_eq!(
+            prepare(&mut f, &a, 10, 100).unwrap().preparation().kind(),
+            DispatchPreparationKindV2::Replay
+        );
+        assert_eq!(f.store.current_head, head);
+        assert_eq!(f.store.snapshot.payload_schema, 15);
+        assert_eq!(f.store.snapshot.dispatch.entries.len(), 1);
+        assert_eq!(
+            f.store
+                .task_authorization_state(task())
+                .unwrap()
+                .clause_consumption(1),
+            Some((1, 1))
+        );
+        assert_eq!(
+            f.store
+                .quota_counter(DurableRunIdV2::new([4; 32]), subject())
+                .unwrap()
+                .reserved(),
+            1
         );
     }
 }

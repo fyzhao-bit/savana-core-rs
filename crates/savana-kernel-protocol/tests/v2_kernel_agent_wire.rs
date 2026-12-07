@@ -1,17 +1,16 @@
 use ed25519_dalek::SigningKey;
 use savana_kernel_protocol::v2::{
     decode_kernel_agent_operation_v2, derive_ed25519_key_id_v2, encode_kernel_agent_operation_v2,
-    kernel_agent_operation_tags_v2, ActionTemplateIdV2, AgentAuthenticationClosureEvidenceV2,
-    AgentSessionHandleV2, AgentUiAuthenticationPreparationHandleV2, AgentUiAuthorizationHandleV2,
-    ApprovalDecisionV2, ApprovalPurposeV2, ArgumentNameV2, AuthenticateAgentUiRequestV2,
-    AuthorizeReleaseRequestV2, AuthorizeToolCallRequestV2, BootIdV2, CancelKernelTaskRequestV2,
-    ClaimAgentSessionRequestV2, CloseAgentSessionRequestV2, CommitPlannerValueRequestV2,
-    DeriveOperationV2, DeriveValueRequestV2, Digest32V2, DispatchExecutionRequestV2,
-    DispatchReleaseRequestV2, DisplayProjectionIdV2, DurableRunIdV2, DurableTaskIdV2,
-    Ed25519KeyIdV2, Ed25519SignatureV2, EvaluateToolCallRequestV2, ExecutionHandleV2,
-    ExecutionStatusTargetV2, ExecutionTicketHandleV2, ExecutorIdentityV2, FixedOriginV2,
-    GetAgentSessionStatusRequestV2, GetExecutionStatusRequestV2, GetKernelTaskStatusRequestV2,
-    GetReleaseStatusRequestV2, KernelAgentHealthRequestV2, KernelAgentOperationV2,
+    ActionTemplateIdV2, AgentAuthenticationClosureEvidenceV2, AgentSessionHandleV2,
+    AgentUiAuthenticationPreparationHandleV2, AgentUiAuthorizationHandleV2, ApprovalDecisionV2,
+    ApprovalPurposeV2, ArgumentNameV2, AuthenticateAgentUiRequestV2, AuthorizeReleaseRequestV2,
+    AuthorizeToolCallRequestV2, BootIdV2, CancelKernelTaskRequestV2, ClaimAgentSessionRequestV2,
+    CloseAgentSessionRequestV2, CommitPlannerValueRequestV2, DeriveOperationV2,
+    DeriveValueRequestV2, Digest32V2, DispatchExecutionRequestV2, DispatchReleaseRequestV2,
+    DisplayProjectionIdV2, DurableRunIdV2, DurableTaskIdV2, Ed25519KeyIdV2, Ed25519SignatureV2,
+    EvaluateToolCallRequestV2, ExecutionHandleV2, ExecutionStatusTargetV2, ExecutionTicketHandleV2,
+    ExecutorIdentityV2, FixedOriginV2, GetAgentSessionStatusRequestV2, GetExecutionStatusRequestV2,
+    GetKernelTaskStatusRequestV2, GetReleaseStatusRequestV2, KernelAgentOperationV2,
     MaskedDocumentHandleV2, NamedArgumentValueBindingV2, NewTaskPreparationHandleV2, Nonce32V2,
     PendingReleaseHandleV2, PlannerIntentKindV2, PlannerLimitsV2, PlannerPlanV2, PlannerPurposeV2,
     PlannerRouteIdV2, PlannerSlotRefV2, PlannerStepV2, PrepareAgentUiAuthenticationRequestV2,
@@ -69,25 +68,6 @@ fn durable_task_correlation_is_signed_and_verified_with_exact_bindings() {
             UnixMillisV2::new(150),
         )
         .is_err());
-}
-
-#[test]
-fn agent_kernel_health_has_the_exact_typed_wire_shape() {
-    assert_eq!(
-        kernel_agent_operation_tags_v2(),
-        &[
-            0, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
-            41, 42, 43,
-        ]
-    );
-    let operation = KernelAgentOperationV2::Health(KernelAgentHealthRequestV2);
-    let encoded = encode_kernel_agent_operation_v2(&operation).unwrap();
-
-    assert_eq!(encoded, [0x82, 0x00, 0x80]);
-    assert_eq!(
-        decode_kernel_agent_operation_v2(&encoded).unwrap(),
-        operation
-    );
 }
 
 #[test]

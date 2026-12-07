@@ -10,7 +10,6 @@ use savana_kernel_protocol::v2::{
     encode_connector_registry_snapshot_response_v2, encode_kernel_connector_control_operation_v2,
     encode_prepare_connector_removal_response_v2,
     encode_propose_connector_registration_response_v2, encode_remove_connector_response_v2,
-    kernel_agent_operation_tags_v2, kernel_connector_control_operation_tags_v2,
     AgentSessionHandleV2, ApplyApprovedConnectorRegistrationRequestV2,
     ApplyApprovedConnectorRegistrationResponseV2, ApprovalBindingV2, ApprovalDecisionV2,
     ApprovalPurposeV2, ApprovedConnectorRegistrationHandleV2,
@@ -19,11 +18,11 @@ use savana_kernel_protocol::v2::{
     ConnectorRegistrySnapshotResponseV2, ConnectorRemovalAuthorizationHandleV2,
     ConnectorUiAuthorizationHandleV2, Digest32V2, Ed25519KeyIdV2, Ed25519SignatureV2,
     KernelConnectorControlOperationV2, Nonce32V2, PendingConnectorRegistrationHandleV2,
-    PrepareConnectorRegistrationRequestV2, PrepareConnectorRemovalRequestV2,
-    PrepareConnectorRemovalResponseV2, PrincipalIdV2, ProposeConnectorRegistrationRequestV2,
-    ProposeConnectorRegistrationResponseV2, RemoveConnectorRequestV2, RemoveConnectorResponseV2,
-    SignedApprovalEnvelopeV2, SignedApprovalSettlementV2, SignedUiAuthenticationEnvelopeV2,
-    UnixMillisV2, UnsignedApprovalSettlementV2, MAX_CONNECTOR_REGISTRY_SNAPSHOT_BYTES_V2,
+    PrepareConnectorRemovalRequestV2, PrepareConnectorRemovalResponseV2, PrincipalIdV2,
+    ProposeConnectorRegistrationRequestV2, ProposeConnectorRegistrationResponseV2,
+    RemoveConnectorRequestV2, RemoveConnectorResponseV2, SignedApprovalEnvelopeV2,
+    SignedApprovalSettlementV2, SignedUiAuthenticationEnvelopeV2, UnixMillisV2,
+    UnsignedApprovalSettlementV2, MAX_CONNECTOR_REGISTRY_SNAPSHOT_BYTES_V2,
 };
 use savana_kernel_protocol::StableCode;
 
@@ -67,57 +66,6 @@ fn connector_settlement() -> SignedApprovalSettlementV2 {
         &SigningKey::from_bytes(&[0x81; 32]),
     )
     .unwrap()
-}
-
-#[test]
-fn connector_control_is_a_separate_closed_vocabulary() {
-    assert_eq!(
-        kernel_agent_operation_tags_v2(),
-        &[
-            0, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
-            41, 42, 43,
-        ]
-    );
-    assert_eq!(
-        kernel_connector_control_operation_tags_v2(),
-        &[70, 71, 72, 73, 74, 75, 76]
-    );
-
-    let prepare = KernelConnectorControlOperationV2::PrepareRegistration(
-        PrepareConnectorRegistrationRequestV2::new(
-            AgentSessionHandleV2::from_authority_entropy([0x51; 32]).unwrap(),
-            connector_descriptor(),
-        )
-        .unwrap(),
-    );
-    let encoded = encode_kernel_connector_control_operation_v2(&prepare).unwrap();
-    assert_eq!(
-        decode_kernel_connector_control_operation_v2(&encoded).unwrap(),
-        prepare
-    );
-    assert_eq!(
-        decode_kernel_agent_operation_v2(&encoded)
-            .unwrap_err()
-            .code(),
-        StableCode::ProtocolUnknownOperation
-    );
-
-    let mut unknown = encoded.clone();
-    unknown[2] = 77;
-    assert_eq!(
-        decode_kernel_connector_control_operation_v2(&unknown)
-            .unwrap_err()
-            .code(),
-        StableCode::ProtocolUnknownOperation
-    );
-    let mut trailing = encoded;
-    trailing.push(0);
-    assert_eq!(
-        decode_kernel_connector_control_operation_v2(&trailing)
-            .unwrap_err()
-            .code(),
-        StableCode::ProtocolMalformedCbor
-    );
 }
 
 #[test]

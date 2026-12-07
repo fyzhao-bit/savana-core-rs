@@ -882,15 +882,7 @@ pub struct PendingCallStateRecordV2 {
     pub(crate) state: PendingCallStateV2,
 }
 
-impl PendingCallStateRecordV2 {
-    pub const fn action_intent_id(self) -> ActionIntentIdV2 {
-        self.action_intent_id
-    }
-
-    pub const fn state(self) -> PendingCallStateV2 {
-        self.state
-    }
-}
+impl PendingCallStateRecordV2 {}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PublicTaskStateRecordV2 {
@@ -899,19 +891,7 @@ pub struct PublicTaskStateRecordV2 {
     pub(crate) state: PublicTaskStateV2,
 }
 
-impl PublicTaskStateRecordV2 {
-    pub const fn durable_task_id(self) -> DurableTaskIdV2 {
-        self.durable_task_id
-    }
-
-    pub const fn action_intent_id(self) -> ActionIntentIdV2 {
-        self.action_intent_id
-    }
-
-    pub const fn state(self) -> PublicTaskStateV2 {
-        self.state
-    }
-}
+impl PublicTaskStateRecordV2 {}
 
 impl ActionIntentStateV2 {
     pub const fn tag(self) -> u16 {
@@ -948,24 +928,12 @@ pub struct ActionIntentRecordV2 {
 }
 
 impl ActionIntentRecordV2 {
-    pub const fn action_intent_id(&self) -> ActionIntentIdV2 {
-        self.action_intent_id
-    }
-
     pub const fn binding(&self) -> &ToolExecutionSemanticBindingV2 {
         self.material.binding()
     }
 
     pub const fn material(&self) -> &VerifiedActionIntentMaterialV2 {
         &self.material
-    }
-
-    pub const fn pending_call_state(&self) -> PendingCallStateRecordV2 {
-        self.pending_call_state
-    }
-
-    pub const fn public_task_state(&self) -> PublicTaskStateRecordV2 {
-        self.public_task_state
     }
 }
 

@@ -1,6 +1,6 @@
 use crate::{ProtocolError, StableCode};
 
-use super::{AgentControlOperationV2, PublicTaskStatusV2};
+use super::PublicTaskStatusV2;
 
 const MAX_V2_CONTROL_BYTES: usize = 8 * 1024 * 1024;
 const MAX_V2_CONTROL_DEPTH: usize = 32;
@@ -8,35 +8,6 @@ const MAX_V2_CONTROL_ITEMS: u64 = 65_536;
 
 #[derive(Debug, Default)]
 pub struct V2DecodeContext;
-
-pub fn encode_agent_control_operation_v2(
-    value: &AgentControlOperationV2,
-) -> Result<Vec<u8>, ProtocolError> {
-    value.validate()?;
-    minicbor::to_vec(value).map_err(ProtocolError::malformed)
-}
-
-pub fn decode_agent_control_operation_v2(
-    bytes: &[u8],
-) -> Result<AgentControlOperationV2, ProtocolError> {
-    scan_single(bytes)?;
-    let mut decoder = minicbor::Decoder::new(bytes);
-    let mut context = V2DecodeContext;
-    let value = <AgentControlOperationV2 as minicbor::Decode<V2DecodeContext>>::decode(
-        &mut decoder,
-        &mut context,
-    )
-    .map_err(ProtocolError::from_typed_decode)?;
-    if decoder.position() != bytes.len() {
-        return Err(ProtocolError::stable(StableCode::ProtocolMalformedCbor));
-    }
-    value.validate()?;
-    let canonical = encode_agent_control_operation_v2(&value)?;
-    if bytes != canonical {
-        return Err(ProtocolError::stable(StableCode::ProtocolNonCanonicalCbor));
-    }
-    Ok(value)
-}
 
 pub fn encode_public_task_status_v2(value: &PublicTaskStatusV2) -> Result<Vec<u8>, ProtocolError> {
     value.validate()?;

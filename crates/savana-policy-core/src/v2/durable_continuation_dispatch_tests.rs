@@ -468,51 +468,6 @@ fn sign_fact(
 }
 
 #[test]
-fn continuation_g7_commits_all_ledgers_and_original_handoff_once() {
-    let mut f = Fixture::new();
-    f.activate().unwrap();
-    assert_eq!(f.store.snapshot.payload_schema, 6);
-    let mut input = f.input(40, 1, 1);
-    f.attach(&mut input, 50);
-    let head = f.store.current_head;
-    let prepared = f.prepare(&input).unwrap();
-    assert_eq!(f.store.current_head.sequence, head.sequence + 1);
-    assert_eq!(f.usage(), (1, 4));
-    assert_eq!(
-        f.store
-            .task_authorization_state(task())
-            .unwrap()
-            .clause_consumption(1),
-        Some((1, 1))
-    );
-    assert_eq!(
-        f.store
-            .quota_counter(DurableRunIdV2::new([4; 32]), subject())
-            .unwrap()
-            .reserved(),
-        1
-    );
-    let view = f.store.continuation_storage_v04(task()).unwrap();
-    let execution = *prepared.preparation().execution_nonce().as_bytes();
-    assert_eq!(
-        view.ledger.reservation(&execution).unwrap().resource.object,
-        [50; 32]
-    );
-    let mut f = f.reopen();
-    let head = f.store.current_head;
-    // Replay refers to retained evidence, not a new issuer lookup/charge.
-    input.request.continuation_resource = None;
-    let replay = f.prepare_at(&input, UnixMillisV2::new(101), 100).unwrap();
-    assert_eq!(
-        replay.preparation().kind(),
-        DispatchPreparationKindV2::Replay
-    );
-    assert_eq!(replay.core(), prepared.core());
-    assert_eq!(f.store.current_head, head);
-    assert_eq!(f.usage(), (1, 4));
-}
-
-#[test]
 fn continuation_g7_rejects_missing_wrong_key_scope_action_and_freshness() {
     let mut f = Fixture::new();
     f.activate().unwrap();

@@ -163,17 +163,6 @@ pub struct DeploymentTransitionV2 {
 }
 
 impl DeploymentTransitionV2 {
-    pub fn new(
-        branch: DeploymentBranchV2,
-        from: DeploymentPhaseV2,
-        to: DeploymentPhaseV2,
-    ) -> Result<Self, DeploymentControlErrorV2> {
-        if !legal_transition(branch, from, to) {
-            return Err(DeploymentControlErrorV2::IllegalPhaseTransition);
-        }
-        Ok(Self { branch, from, to })
-    }
-
     pub const fn branch(self) -> DeploymentBranchV2 {
         self.branch
     }
@@ -184,70 +173,6 @@ impl DeploymentTransitionV2 {
 
     pub const fn to(self) -> DeploymentPhaseV2 {
         self.to
-    }
-}
-
-fn legal_transition(
-    branch: DeploymentBranchV2,
-    from: DeploymentPhaseV2,
-    to: DeploymentPhaseV2,
-) -> bool {
-    use DeploymentPhaseV2 as Phase;
-    if to == Phase::FailedSafe {
-        return matches!(
-            from,
-            Phase::Prepared
-                | Phase::Armed
-                | Phase::Quiesced
-                | Phase::Installed
-                | Phase::Verified
-                | Phase::RollbackPrepared
-                | Phase::RollbackInstalled
-                | Phase::RollbackVerified
-                | Phase::BridgeRestorePrepared
-                | Phase::BridgeRestoreInstalled
-                | Phase::BridgeRestoreVerified
-        );
-    }
-    match branch {
-        DeploymentBranchV2::Normal => matches!(
-            (from, to),
-            (Phase::Idle, Phase::Prepared)
-                | (Phase::Committed, Phase::Prepared)
-                | (Phase::RolledBack, Phase::Prepared)
-                | (Phase::Prepared, Phase::Armed)
-                | (Phase::Prepared, Phase::Aborted)
-                | (Phase::Aborted, Phase::Idle)
-                | (Phase::Armed, Phase::Quiesced)
-                | (Phase::Quiesced, Phase::Installed)
-                | (Phase::Installed, Phase::Verified)
-                | (Phase::Verified, Phase::Committed)
-                | (Phase::Armed, Phase::RollbackPrepared)
-                | (Phase::Quiesced, Phase::RollbackPrepared)
-                | (Phase::Installed, Phase::RollbackPrepared)
-                | (Phase::Verified, Phase::RollbackPrepared)
-                | (Phase::RollbackPrepared, Phase::RollbackInstalled)
-                | (Phase::RollbackInstalled, Phase::RollbackVerified)
-                | (Phase::RollbackVerified, Phase::RolledBack)
-        ),
-        DeploymentBranchV2::BootstrapBridgeRestore => matches!(
-            (from, to),
-            (Phase::BootstrapBridge, Phase::Prepared)
-                | (Phase::Prepared, Phase::Armed)
-                | (Phase::Prepared, Phase::Aborted)
-                | (Phase::Aborted, Phase::BootstrapBridge)
-                | (Phase::Armed, Phase::Quiesced)
-                | (Phase::Quiesced, Phase::Installed)
-                | (Phase::Installed, Phase::Verified)
-                | (Phase::Verified, Phase::Committed)
-                | (Phase::Armed, Phase::BridgeRestorePrepared)
-                | (Phase::Quiesced, Phase::BridgeRestorePrepared)
-                | (Phase::Installed, Phase::BridgeRestorePrepared)
-                | (Phase::Verified, Phase::BridgeRestorePrepared)
-                | (Phase::BridgeRestorePrepared, Phase::BridgeRestoreInstalled)
-                | (Phase::BridgeRestoreInstalled, Phase::BridgeRestoreVerified)
-                | (Phase::BridgeRestoreVerified, Phase::BootstrapBridge)
-        ),
     }
 }
 
@@ -270,184 +195,12 @@ pub struct DeploymentLedgerProjectionV2 {
 }
 
 impl DeploymentLedgerProjectionV2 {
-    #[cfg(any(test, feature = "test-support"))]
-    #[allow(clippy::too_many_arguments)]
-    pub fn new_for_test(
-        installation_id: Digest32V2,
-        installation_epoch: u64,
-        generation: u64,
-        previous_record_digest: Digest32V2,
-        record_payload_digest: Digest32V2,
-        phase: DeploymentPhaseV2,
-        transaction_id: Option<Nonce32V2>,
-        effects_fenced: bool,
-        effect_fence_epoch: u64,
-        rollback_grant_state: RollbackGrantStateV2,
-        transaction_head_digest: Option<Digest32V2>,
-    ) -> Result<Self, DeploymentControlErrorV2> {
-        Self::from_authenticated_record(
-            installation_id,
-            installation_epoch,
-            generation,
-            previous_record_digest,
-            record_payload_digest,
-            phase,
-            transaction_id,
-            effects_fenced,
-            effect_fence_epoch,
-            rollback_grant_state,
-            transaction_head_digest,
-        )
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn from_authenticated_record(
-        installation_id: Digest32V2,
-        installation_epoch: u64,
-        generation: u64,
-        previous_record_digest: Digest32V2,
-        record_payload_digest: Digest32V2,
-        phase: DeploymentPhaseV2,
-        transaction_id: Option<Nonce32V2>,
-        effects_fenced: bool,
-        effect_fence_epoch: u64,
-        rollback_grant_state: RollbackGrantStateV2,
-        transaction_head_digest: Option<Digest32V2>,
-    ) -> Result<Self, DeploymentControlErrorV2> {
-        let value = Self {
-            installation_id,
-            installation_epoch,
-            generation,
-            previous_record_digest,
-            record_payload_digest,
-            phase,
-            transaction_id,
-            effects_fenced,
-            effect_fence_epoch,
-            rollback_grant_state,
-            transaction_head_digest,
-        };
-        value.validate_shape()?;
-        Ok(value)
-    }
-
-    fn validate_shape(&self) -> Result<(), DeploymentControlErrorV2> {
-        if is_zero(self.installation_id.as_bytes())
-            || self.installation_epoch == 0
-            || self.generation == 0
-            || is_zero(self.record_payload_digest.as_bytes())
-            || self.effect_fence_epoch == 0
-            || self
-                .transaction_id
-                .is_some_and(|value| is_zero(value.as_bytes()))
-            || self
-                .transaction_head_digest
-                .is_some_and(|value| is_zero(value.as_bytes()))
-            || self.transaction_id.is_some() != self.transaction_head_digest.is_some()
-        {
-            return Err(DeploymentControlErrorV2::InvalidLedgerRecord);
-        }
-        use DeploymentPhaseV2 as Phase;
-        use RollbackGrantStateV2 as Grant;
-        let transaction_bearing =
-            self.transaction_id.is_some() && self.transaction_head_digest.is_some();
-        let valid = match self.phase {
-            Phase::Idle => {
-                !transaction_bearing
-                    && !self.effects_fenced
-                    && self.rollback_grant_state == Grant::None
-            }
-            Phase::Prepared => transaction_bearing && self.rollback_grant_state == Grant::Prearmed,
-            Phase::Armed | Phase::Quiesced | Phase::Installed | Phase::Verified => {
-                transaction_bearing
-                    && self.effects_fenced
-                    && self.rollback_grant_state == Grant::Prearmed
-            }
-            Phase::Committed => {
-                transaction_bearing
-                    && !self.effects_fenced
-                    && self.rollback_grant_state == Grant::Burned
-            }
-            Phase::Aborted => transaction_bearing && self.rollback_grant_state == Grant::Burned,
-            Phase::RollbackPrepared
-            | Phase::RollbackInstalled
-            | Phase::RollbackVerified
-            | Phase::BridgeRestorePrepared
-            | Phase::BridgeRestoreInstalled
-            | Phase::BridgeRestoreVerified => {
-                transaction_bearing
-                    && self.effects_fenced
-                    && self.rollback_grant_state == Grant::Consuming
-            }
-            Phase::RolledBack => {
-                transaction_bearing
-                    && !self.effects_fenced
-                    && self.rollback_grant_state == Grant::Consumed
-            }
-            Phase::FailedSafe => {
-                transaction_bearing
-                    && self.effects_fenced
-                    && self.rollback_grant_state == Grant::Burned
-            }
-            Phase::BootstrapBridge => {
-                self.effects_fenced
-                    && matches!(self.rollback_grant_state, Grant::Burned | Grant::Consumed)
-                    && (transaction_bearing
-                        || (self.transaction_id.is_none()
-                            && self.transaction_head_digest.is_none()))
-            }
-        };
-        if !valid {
-            return Err(DeploymentControlErrorV2::InvalidLedgerRecord);
-        }
-        Ok(())
-    }
-
-    pub fn validate_successor(
-        &self,
-        successor: &Self,
-        branch: DeploymentBranchV2,
-    ) -> Result<DeploymentTransitionV2, DeploymentControlErrorV2> {
-        let transition = DeploymentTransitionV2::new(branch, self.phase, successor.phase)?;
-        if successor.installation_id != self.installation_id
-            || successor.installation_epoch != self.installation_epoch
-            || successor.generation
-                != self
-                    .generation
-                    .checked_add(1)
-                    .ok_or(DeploymentControlErrorV2::InvalidLedgerRecord)?
-            || successor.previous_record_digest != self.record_payload_digest
-        {
-            return Err(DeploymentControlErrorV2::LedgerConflict);
-        }
-        validate_transaction_binding(self, successor, transition)?;
-        validate_fence_transition(self, successor, transition)?;
-        validate_grant_transition(self, successor, transition)?;
-        Ok(transition)
-    }
-
-    pub const fn installation_id(&self) -> Digest32V2 {
-        self.installation_id
-    }
-
-    pub const fn installation_epoch(&self) -> u64 {
-        self.installation_epoch
-    }
-
     pub const fn generation(&self) -> u64 {
         self.generation
     }
 
     pub const fn previous_record_digest(&self) -> Digest32V2 {
         self.previous_record_digest
-    }
-
-    pub const fn record_payload_digest(&self) -> Digest32V2 {
-        self.record_payload_digest
-    }
-
-    pub const fn phase(&self) -> DeploymentPhaseV2 {
-        self.phase
     }
 
     pub const fn transaction_id(&self) -> Option<Nonce32V2> {
@@ -457,125 +210,6 @@ impl DeploymentLedgerProjectionV2 {
     pub const fn transaction_head_digest(&self) -> Option<Digest32V2> {
         self.transaction_head_digest
     }
-
-    pub const fn effects_fenced(&self) -> bool {
-        self.effects_fenced
-    }
-
-    pub const fn effect_fence_epoch(&self) -> u64 {
-        self.effect_fence_epoch
-    }
-}
-
-fn validate_transaction_binding(
-    current: &DeploymentLedgerProjectionV2,
-    successor: &DeploymentLedgerProjectionV2,
-    transition: DeploymentTransitionV2,
-) -> Result<(), DeploymentControlErrorV2> {
-    use DeploymentPhaseV2 as Phase;
-    match (transition.from, transition.to) {
-        (
-            Phase::Idle | Phase::Committed | Phase::RolledBack | Phase::BootstrapBridge,
-            Phase::Prepared,
-        ) => {
-            if successor.transaction_id.is_none() {
-                return Err(DeploymentControlErrorV2::TransactionBindingMismatch);
-            }
-        }
-        (Phase::Aborted, Phase::Idle) => {
-            if successor.transaction_id.is_some() {
-                return Err(DeploymentControlErrorV2::TransactionBindingMismatch);
-            }
-        }
-        (Phase::Aborted, Phase::BootstrapBridge) => {
-            if successor.transaction_id != current.transaction_id {
-                return Err(DeploymentControlErrorV2::TransactionBindingMismatch);
-            }
-        }
-        _ if successor.transaction_id != current.transaction_id => {
-            return Err(DeploymentControlErrorV2::TransactionBindingMismatch);
-        }
-        _ => {}
-    }
-    Ok(())
-}
-
-fn validate_fence_transition(
-    current: &DeploymentLedgerProjectionV2,
-    successor: &DeploymentLedgerProjectionV2,
-    transition: DeploymentTransitionV2,
-) -> Result<(), DeploymentControlErrorV2> {
-    use DeploymentPhaseV2 as Phase;
-    let expected = match transition.to {
-        Phase::Armed
-        | Phase::RollbackPrepared
-        | Phase::BridgeRestorePrepared
-        | Phase::FailedSafe => (
-            true,
-            current
-                .effect_fence_epoch
-                .checked_add(1)
-                .ok_or(DeploymentControlErrorV2::FenceTransitionMismatch)?,
-        ),
-        Phase::Committed | Phase::RolledBack => (
-            false,
-            current
-                .effect_fence_epoch
-                .checked_add(1)
-                .ok_or(DeploymentControlErrorV2::FenceTransitionMismatch)?,
-        ),
-        Phase::Idle => (false, current.effect_fence_epoch),
-        Phase::Prepared => (current.effects_fenced, current.effect_fence_epoch),
-        Phase::Aborted => (current.effects_fenced, current.effect_fence_epoch),
-        _ => (true, current.effect_fence_epoch),
-    };
-    if (successor.effects_fenced, successor.effect_fence_epoch) != expected {
-        return Err(DeploymentControlErrorV2::FenceTransitionMismatch);
-    }
-    Ok(())
-}
-
-fn validate_grant_transition(
-    current: &DeploymentLedgerProjectionV2,
-    successor: &DeploymentLedgerProjectionV2,
-    transition: DeploymentTransitionV2,
-) -> Result<(), DeploymentControlErrorV2> {
-    use DeploymentPhaseV2 as Phase;
-    use RollbackGrantStateV2 as Grant;
-    let valid = match transition.to {
-        Phase::Prepared => successor.rollback_grant_state == Grant::Prearmed,
-        Phase::Armed | Phase::Quiesced | Phase::Installed | Phase::Verified => {
-            successor.rollback_grant_state == Grant::Prearmed
-        }
-        Phase::RollbackPrepared | Phase::BridgeRestorePrepared => {
-            current.rollback_grant_state == Grant::Prearmed
-                && successor.rollback_grant_state == Grant::Consuming
-        }
-        Phase::RollbackInstalled
-        | Phase::RollbackVerified
-        | Phase::BridgeRestoreInstalled
-        | Phase::BridgeRestoreVerified => {
-            current.rollback_grant_state == Grant::Consuming
-                && successor.rollback_grant_state == Grant::Consuming
-        }
-        Phase::RolledBack => {
-            current.rollback_grant_state == Grant::Consuming
-                && successor.rollback_grant_state == Grant::Consumed
-        }
-        Phase::BootstrapBridge if transition.from == Phase::BridgeRestoreVerified => {
-            current.rollback_grant_state == Grant::Consuming
-                && successor.rollback_grant_state == Grant::Consumed
-        }
-        Phase::Committed | Phase::Aborted | Phase::FailedSafe => {
-            successor.rollback_grant_state == Grant::Burned
-        }
-        Phase::Idle => successor.rollback_grant_state == Grant::None,
-        Phase::BootstrapBridge => successor.rollback_grant_state == Grant::Burned,
-    };
-    if !valid {
-        return Err(DeploymentControlErrorV2::RollbackGrantMismatch);
-    }
-    Ok(())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -596,39 +230,6 @@ pub struct VerifiedLedgerSlotV2 {
 }
 
 impl VerifiedLedgerSlotV2 {
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn new_for_test(
-        slot_id: LedgerSlotIdV2,
-        record: DeploymentLedgerProjectionV2,
-    ) -> Result<Self, DeploymentControlErrorV2> {
-        record.validate_shape()?;
-        let record_bytes = test_projection_bytes(&record);
-        Ok(Self {
-            slot_id,
-            record,
-            record_bytes,
-            authenticated_record: None,
-        })
-    }
-
-    pub(super) fn from_authenticated_slot(
-        slot_id: LedgerSlotIdV2,
-        authenticated_record: super::deployment_ledger::DeploymentLedgerRecordV2,
-    ) -> Result<Self, DeploymentControlErrorV2> {
-        let record = authenticated_record.projection().clone();
-        let record_bytes = authenticated_record.canonical_bytes().to_vec();
-        if record_bytes.is_empty() {
-            return Err(DeploymentControlErrorV2::InvalidLedgerSlot);
-        }
-        record.validate_shape()?;
-        Ok(Self {
-            slot_id,
-            record,
-            record_bytes,
-            authenticated_record: Some(authenticated_record),
-        })
-    }
-
     pub const fn slot_id(&self) -> LedgerSlotIdV2 {
         self.slot_id
     }
@@ -636,67 +237,6 @@ impl VerifiedLedgerSlotV2 {
     pub const fn record(&self) -> &DeploymentLedgerProjectionV2 {
         &self.record
     }
-}
-
-pub fn select_authenticated_ledger_slot_v2(
-    first: Option<VerifiedLedgerSlotV2>,
-    second: Option<VerifiedLedgerSlotV2>,
-) -> Result<DeploymentLedgerProjectionV2, DeploymentControlErrorV2> {
-    match (first, second) {
-        (None, None) => Err(DeploymentControlErrorV2::LedgerConflict),
-        (Some(slot), None) | (None, Some(slot)) => Ok(slot.record),
-        (Some(first), Some(second)) => {
-            if first.slot_id == second.slot_id
-                || first.record.installation_id != second.record.installation_id
-                || first.record.installation_epoch != second.record.installation_epoch
-            {
-                return Err(DeploymentControlErrorV2::LedgerConflict);
-            }
-            if first.record.generation == second.record.generation {
-                return if first.record.record_payload_digest == second.record.record_payload_digest
-                    && first.record_bytes == second.record_bytes
-                {
-                    Ok(first.record)
-                } else {
-                    Err(DeploymentControlErrorV2::LedgerEquivocation)
-                };
-            }
-            let (older, newer) = if first.record.generation < second.record.generation {
-                (first.record, second.record)
-            } else {
-                (second.record, first.record)
-            };
-            if older.generation.checked_add(1) != Some(newer.generation)
-                || newer.previous_record_digest != older.record_payload_digest
-            {
-                return Err(DeploymentControlErrorV2::LedgerConflict);
-            }
-            Ok(newer)
-        }
-    }
-}
-
-#[cfg(any(test, feature = "test-support"))]
-fn test_projection_bytes(record: &DeploymentLedgerProjectionV2) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(32 * 5 + 64);
-    bytes.extend_from_slice(record.installation_id.as_bytes());
-    bytes.extend_from_slice(&record.installation_epoch.to_be_bytes());
-    bytes.extend_from_slice(&record.generation.to_be_bytes());
-    bytes.extend_from_slice(record.previous_record_digest.as_bytes());
-    bytes.extend_from_slice(record.record_payload_digest.as_bytes());
-    bytes.extend_from_slice(&(record.phase as u16).to_be_bytes());
-    match record.transaction_id {
-        Some(value) => bytes.extend_from_slice(value.as_bytes()),
-        None => bytes.extend_from_slice(&[0; 32]),
-    }
-    bytes.push(u8::from(record.effects_fenced));
-    bytes.extend_from_slice(&record.effect_fence_epoch.to_be_bytes());
-    bytes.extend_from_slice(&(record.rollback_grant_state as u16).to_be_bytes());
-    match record.transaction_head_digest {
-        Some(value) => bytes.extend_from_slice(value.as_bytes()),
-        None => bytes.extend_from_slice(&[0; 32]),
-    }
-    bytes
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -708,27 +248,6 @@ pub struct DeploymentOwnerIdentityV2 {
 }
 
 impl DeploymentOwnerIdentityV2 {
-    pub fn new(
-        boot_id: Digest32V2,
-        pid: u64,
-        process_start_identity: u64,
-        executable_identity_digest: Digest32V2,
-    ) -> Result<Self, DeploymentControlErrorV2> {
-        if is_zero(boot_id.as_bytes())
-            || pid == 0
-            || process_start_identity == 0
-            || is_zero(executable_identity_digest.as_bytes())
-        {
-            return Err(DeploymentControlErrorV2::OwnerIdentityMismatch);
-        }
-        Ok(Self {
-            boot_id,
-            pid,
-            process_start_identity,
-            executable_identity_digest,
-        })
-    }
-
     pub const fn boot_id(self) -> Digest32V2 {
         self.boot_id
     }
@@ -764,99 +283,6 @@ pub struct DeploymentOwnerClaimV2 {
 }
 
 impl DeploymentOwnerClaimV2 {
-    #[allow(clippy::too_many_arguments)]
-    pub fn new(
-        transaction_id: Nonce32V2,
-        owner_role: DeploymentOwnerRoleV2,
-        boot_id: Digest32V2,
-        pid: u64,
-        process_start_identity: u64,
-        executable_identity_digest: Digest32V2,
-        operation_nonce: Nonce32V2,
-        heartbeat_generation: u64,
-        heartbeat_deadline_monotonic_ns: u64,
-    ) -> Result<Self, DeploymentControlErrorV2> {
-        if is_zero(transaction_id.as_bytes())
-            || is_zero(operation_nonce.as_bytes())
-            || heartbeat_generation == 0
-            || heartbeat_deadline_monotonic_ns == 0
-        {
-            return Err(DeploymentControlErrorV2::OwnerIdentityMismatch);
-        }
-        Ok(Self {
-            transaction_id,
-            owner_role,
-            identity: DeploymentOwnerIdentityV2::new(
-                boot_id,
-                pid,
-                process_start_identity,
-                executable_identity_digest,
-            )?,
-            operation_nonce,
-            heartbeat_generation,
-            heartbeat_deadline_monotonic_ns,
-        })
-    }
-
-    pub fn watchdog_takeover(
-        self,
-        observed_current_owner: &DeploymentOwnerIdentityV2,
-        watchdog_identity: DeploymentOwnerIdentityV2,
-        now_monotonic_ns: u64,
-        watchdog_operation_nonce: Nonce32V2,
-        next_heartbeat_deadline_monotonic_ns: u64,
-    ) -> Result<Self, DeploymentControlErrorV2> {
-        if *observed_current_owner != self.identity {
-            return Err(DeploymentControlErrorV2::OwnerIdentityMismatch);
-        }
-        if now_monotonic_ns < self.heartbeat_deadline_monotonic_ns {
-            return Err(DeploymentControlErrorV2::HeartbeatLive);
-        }
-        if is_zero(watchdog_operation_nonce.as_bytes())
-            || next_heartbeat_deadline_monotonic_ns <= now_monotonic_ns
-        {
-            return Err(DeploymentControlErrorV2::OwnerIdentityMismatch);
-        }
-        Ok(Self {
-            transaction_id: self.transaction_id,
-            owner_role: DeploymentOwnerRoleV2::Watchdog,
-            identity: watchdog_identity,
-            operation_nonce: watchdog_operation_nonce,
-            heartbeat_generation: self
-                .heartbeat_generation
-                .checked_add(1)
-                .ok_or(DeploymentControlErrorV2::OwnerGenerationOverflow)?,
-            heartbeat_deadline_monotonic_ns: next_heartbeat_deadline_monotonic_ns,
-        })
-    }
-
-    pub fn renew_heartbeat(
-        self,
-        observed_current_owner: &DeploymentOwnerIdentityV2,
-        now_monotonic_ns: u64,
-        next_heartbeat_deadline_monotonic_ns: u64,
-    ) -> Result<Self, DeploymentControlErrorV2> {
-        if *observed_current_owner != self.identity {
-            return Err(DeploymentControlErrorV2::OwnerIdentityMismatch);
-        }
-        if now_monotonic_ns >= self.heartbeat_deadline_monotonic_ns {
-            return Err(DeploymentControlErrorV2::HeartbeatExpired);
-        }
-        if next_heartbeat_deadline_monotonic_ns <= now_monotonic_ns
-            || next_heartbeat_deadline_monotonic_ns <= self.heartbeat_deadline_monotonic_ns
-        {
-            return Err(DeploymentControlErrorV2::OwnerIdentityMismatch);
-        }
-        Ok(Self {
-            heartbeat_generation: self
-                .heartbeat_generation
-                .checked_add(1)
-                .ok_or(DeploymentControlErrorV2::OwnerGenerationOverflow)?,
-            heartbeat_deadline_monotonic_ns: next_heartbeat_deadline_monotonic_ns,
-            ..self
-        })
-    }
-
     pub const fn owner_role(self) -> DeploymentOwnerRoleV2 {
         self.owner_role
     }
@@ -880,8 +306,4 @@ impl DeploymentOwnerClaimV2 {
     pub const fn heartbeat_deadline_monotonic_ns(self) -> u64 {
         self.heartbeat_deadline_monotonic_ns
     }
-}
-
-fn is_zero(bytes: &[u8]) -> bool {
-    bytes.iter().all(|byte| *byte == 0)
 }

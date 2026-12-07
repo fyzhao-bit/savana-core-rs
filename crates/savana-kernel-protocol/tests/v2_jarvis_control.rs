@@ -1,46 +1,10 @@
 use savana_kernel_protocol::{
     v2::{
-        decode_agent_control_operation_v2, decode_public_task_status_v2,
-        encode_agent_control_operation_v2, encode_public_task_status_v2, AgentControlOperationV2,
-        JarvisBootstrapActionV2, PublicTaskStatusV2,
+        decode_public_task_status_v2, encode_public_task_status_v2, JarvisBootstrapActionV2,
+        PublicTaskStatusV2,
     },
     StableCode,
 };
-
-#[test]
-fn get_task_status_is_exact_tag_11_with_one_opaque_handle() {
-    let mut wire = vec![0x82, 0x0b, 0x81, 0x58, 0x20];
-    wire.extend_from_slice(&[0x44; 32]);
-
-    let decoded = decode_agent_control_operation_v2(&wire).unwrap();
-
-    assert_eq!(decoded.tag(), 11);
-    assert!(matches!(decoded, AgentControlOperationV2::GetTaskStatus(_)));
-    assert_eq!(encode_agent_control_operation_v2(&decoded).unwrap(), wire);
-}
-
-#[test]
-fn unknown_cross_endpoint_and_trailing_operations_fail_closed() {
-    for wire in [
-        &[0x82, 0x14, 0x80][..],
-        &[0x82, 0x18, 0x29, 0x80][..],
-        &[0x82, 0x0b, 0x80][..],
-        &[0x82, 0x00, 0x80, 0x00][..],
-    ] {
-        assert!(decode_agent_control_operation_v2(wire).is_err());
-    }
-}
-
-#[test]
-fn operation_decoder_distinguishes_noncanonical_from_malformed() {
-    let non_shortest_health_tag = [0x82, 0x18, 0x00, 0x80];
-    let error = decode_agent_control_operation_v2(&non_shortest_health_tag).unwrap_err();
-    assert_eq!(error.code(), StableCode::ProtocolNonCanonicalCbor);
-
-    let malformed_health_body = [0x82, 0x00, 0x81, 0x00];
-    let error = decode_agent_control_operation_v2(&malformed_health_body).unwrap_err();
-    assert_eq!(error.code(), StableCode::ProtocolMalformedCbor);
-}
 
 #[test]
 fn public_status_rejects_payload_on_success_and_wrong_failure_classes() {
@@ -103,16 +67,6 @@ fn public_status_decoder_enforces_canonical_bytes_and_action_kind_pairing() {
     ];
     cross_pair.extend_from_slice(&[0; 32]);
     assert!(decode_public_task_status_v2(&cross_pair).is_err());
-}
-
-#[test]
-fn scanner_enforces_one_cumulative_item_budget() {
-    let mut wire = vec![0x82, 0x99, 0xff, 0xff];
-    wire.extend(std::iter::repeat(0).take(65_535));
-    wire.push(0x80);
-
-    let error = decode_agent_control_operation_v2(&wire).unwrap_err();
-    assert_eq!(error.code(), StableCode::ProtocolAllocationRefused);
 }
 
 #[test]

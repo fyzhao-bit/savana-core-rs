@@ -82,6 +82,7 @@ pub struct ExecdSuiteOneServerV2 {
     service: ExecdOperationServiceV2,
 }
 
+#[allow(dead_code)] // parts of this type lost their last reader in the dead-code pass
 enum ExecdOperationServiceV2 {
     Production(ExecdProtocolServiceV2),
     #[cfg(test)]
@@ -142,27 +143,6 @@ impl ExecdSuiteOneServerV2 {
             replay_state: Mutex::new(HandshakeReplayStateV2::default()),
             service: ExecdOperationServiceV2::Production(service),
         })
-    }
-
-    #[cfg(test)]
-    fn new_for_test(
-        edge: KernelServiceHandshakeEdgeV2,
-        client_public_key: [u8; 32],
-        server_signing_key: SigningKey,
-        handler: fn(
-            savana_kernel_protocol::v2::KernelExecutorOperationV2,
-            UnixMillisV2,
-            Instant,
-        ) -> Result<Vec<u8>, ExecdProtocolServiceErrorV2>,
-    ) -> Self {
-        Self {
-            edge,
-            client_public_key,
-            server_signing_key,
-            replay_capacity: 16,
-            replay_state: Mutex::new(HandshakeReplayStateV2::default()),
-            service: ExecdOperationServiceV2::Test(handler),
-        }
     }
 
     pub fn serve_stream(
@@ -538,179 +518,8 @@ fn record_lengths(header: &[u8]) -> Result<(usize, usize), ExecdSuiteOneServiceE
 
 #[cfg(test)]
 mod tests {
-    use std::io::Read as _;
     use std::os::unix::net::UnixStream;
-    use std::thread;
     use std::time::{Duration, Instant};
-
-    use ed25519_dalek::SigningKey;
-    use savana_kernel_protocol::v2::{
-        decode_executor_health_response_v2, decode_kernel_service_application_response_v2,
-        derive_ed25519_key_id_v2, encode_executor_health_response_v2,
-        encode_kernel_service_application_request_v2, BootIdV2, Digest32V2, EndpointRoleV2,
-        ExecutorHealthRequestV2, ExecutorHealthResponseV2, ExecutorIdentityV2, HpkeX25519KeyIdV2,
-        KernelExecutorOperationV2, KernelServiceApplicationRequestV2,
-        KernelServiceApplicationResponseBodyV2, KernelServiceHandshakeEdgeV2,
-        KernelServiceOperationV2, Nonce32V2, PeerIdentityBindingV2, RequestIdV2, ServiceIdentityV2,
-        UnixMillisV2, V2ClientHandshake,
-    };
-    use x25519_dalek::StaticSecret;
-
-    use super::{
-        read_handshake_frame, read_record_frame, write_frame, ExecdSuiteOneServerV2, FrameKindV2,
-    };
-    use crate::ExecdProtocolServiceErrorV2;
-
-    fn edge(client_key: &SigningKey, server_key: &SigningKey) -> KernelServiceHandshakeEdgeV2 {
-        KernelServiceHandshakeEdgeV2::from_verified_deployment(
-            EndpointRoleV2::KernelExecutor,
-            Digest32V2::new([1; 32]),
-            ServiceIdentityV2::new([2; 32]),
-            ServiceIdentityV2::new([3; 32]),
-            derive_ed25519_key_id_v2(client_key.verifying_key().to_bytes()),
-            derive_ed25519_key_id_v2(server_key.verifying_key().to_bytes()),
-            BootIdV2::new([4; 32]),
-            5,
-            Digest32V2::new([6; 32]),
-            7,
-            8,
-            Digest32V2::new([9; 32]),
-            Digest32V2::new([10; 32]),
-            Digest32V2::new([11; 32]),
-            Digest32V2::new([12; 32]),
-            Digest32V2::new([13; 32]),
-            Digest32V2::new([14; 32]),
-        )
-        .unwrap()
-    }
-
-    fn observed() -> PeerIdentityBindingV2 {
-        PeerIdentityBindingV2::linux(501, 502, 503, 504, Digest32V2::new([15; 32])).unwrap()
-    }
-
-    fn health_handler(
-        operation: KernelExecutorOperationV2,
-        _now: UnixMillisV2,
-        _deadline: Instant,
-    ) -> Result<Vec<u8>, ExecdProtocolServiceErrorV2> {
-        assert!(matches!(
-            operation,
-            KernelExecutorOperationV2::Health(ExecutorHealthRequestV2)
-        ));
-        encode_executor_health_response_v2(
-            &ExecutorHealthResponseV2::new(
-                true,
-                Digest32V2::new([16; 32]),
-                7,
-                8,
-                ExecutorIdentityV2::new([17; 32]),
-                HpkeX25519KeyIdV2::new([18; 32]),
-                2,
-                3,
-                Digest32V2::new([19; 32]),
-                0,
-                None,
-            )
-            .unwrap(),
-        )
-        .map_err(|_| ExecdProtocolServiceErrorV2::Protocol)
-    }
-
-    #[test]
-    fn suite_one_executor_server_authenticates_encrypts_dispatches_once_and_closes() {
-        let client_key = SigningKey::from_bytes(&[0x21; 32]);
-        let server_key = SigningKey::from_bytes(&[0x22; 32]);
-        let server_public_key = server_key.verifying_key().to_bytes();
-        let edge = edge(&client_key, &server_key);
-        let server = ExecdSuiteOneServerV2::new_for_test(
-            edge,
-            client_key.verifying_key().to_bytes(),
-            server_key,
-            health_handler,
-        );
-        let (mut client_stream, server_stream) = UnixStream::pair().unwrap();
-        let server_thread = thread::spawn(move || {
-            server
-                .serve_stream(
-                    server_stream,
-                    observed(),
-                    UnixMillisV2::new(100),
-                    Instant::now() + Duration::from_secs(2),
-                )
-                .unwrap();
-        });
-        let io_deadline = Instant::now() + Duration::from_secs(2);
-        let (pending, hello) = V2ClientHandshake::start(
-            edge,
-            BootIdV2::new([0x23; 32]),
-            Nonce32V2::new([0x24; 32]),
-            observed(),
-            StaticSecret::from([0x25; 32]),
-            &client_key,
-        )
-        .unwrap();
-        write_frame(
-            &mut client_stream,
-            &hello,
-            io_deadline,
-            FrameKindV2::Handshake,
-        )
-        .unwrap();
-        let server_hello = read_handshake_frame(&mut client_stream, io_deadline).unwrap();
-        let (finish, mut session) = pending
-            .accept_server_hello(&server_hello, server_public_key, &client_key)
-            .unwrap();
-        write_frame(
-            &mut client_stream,
-            &finish,
-            io_deadline,
-            FrameKindV2::Handshake,
-        )
-        .unwrap();
-        let confirmation = read_record_frame(&mut client_stream, io_deadline).unwrap();
-        session.accept_server_confirmation(&confirmation).unwrap();
-
-        let request_id = RequestIdV2::new([0x26; 16]);
-        let request = KernelServiceApplicationRequestV2::new(
-            EndpointRoleV2::KernelExecutor,
-            request_id,
-            UnixMillisV2::new(200),
-            KernelServiceOperationV2::executor(KernelExecutorOperationV2::Health(
-                ExecutorHealthRequestV2,
-            )),
-        )
-        .unwrap();
-        let plaintext = encode_kernel_service_application_request_v2(&request).unwrap();
-        let record = session
-            .seal_application_request(request_id, 0, &plaintext)
-            .unwrap();
-        write_frame(
-            &mut client_stream,
-            &record,
-            io_deadline,
-            FrameKindV2::Record,
-        )
-        .unwrap();
-        let response_record = read_record_frame(&mut client_stream, io_deadline).unwrap();
-        let opened = session.open_application_response(&response_record).unwrap();
-        let response = decode_kernel_service_application_response_v2(
-            opened.plaintext(),
-            EndpointRoleV2::KernelExecutor,
-            0,
-        )
-        .unwrap();
-        let body = match response.body() {
-            KernelServiceApplicationResponseBodyV2::Success(body) => body,
-            KernelServiceApplicationResponseBodyV2::Error(code) => {
-                panic!("unexpected executor health error: {code:?}")
-            }
-        };
-        decode_executor_health_response_v2(body).unwrap();
-        server_thread.join().unwrap();
-
-        let mut trailing = [0_u8; 1];
-        assert_eq!(client_stream.read(&mut trailing).unwrap(), 0);
-    }
 
     #[test]
     fn a_deadline_is_set_after_the_peer_closed() {

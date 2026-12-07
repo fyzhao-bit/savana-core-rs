@@ -6,7 +6,6 @@ use savana_kernel_protocol::v2::{
 use super::{value::KernelScalarRefV2, ArgumentNameV2, FieldNameV2, KernelValueV2};
 
 const MAX_ONTOLOGY_TEXT_BYTES: usize = 1_024;
-const MAX_FIELD_PATH_ITEMS: usize = 16;
 const MAX_BOOLEAN_CHILDREN: usize = 32;
 const MAX_ONTOLOGY_DEPTH: usize = 8;
 const MAX_ONTOLOGY_NODES: usize = 256;
@@ -195,13 +194,6 @@ impl<C> minicbor::Encode<C> for OntologyScalarV2 {
 pub struct FieldPathV2(Vec<FieldNameV2>);
 
 impl FieldPathV2 {
-    pub fn new(fields: Vec<FieldNameV2>) -> Result<Self, G4Error> {
-        if fields.len() > MAX_FIELD_PATH_ITEMS {
-            return Err(G4Error::PathLimitExceeded);
-        }
-        Ok(Self(fields))
-    }
-
     pub fn as_slice(&self) -> &[FieldNameV2] {
         &self.0
     }

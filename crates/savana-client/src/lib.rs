@@ -24,10 +24,13 @@ pub use agent_loop::EventCallback;
 pub use approval::ApprovalCallback;
 pub use auth::{WebAuthnAssertion, WebAuthnAttestation, WebAuthnProvider};
 pub use error::{ApprovalDenied, AuthError, PolicyRefused, SavanaError};
-pub use handle::{Handle, HandleKind, SessionBootstrap};
+pub use handle::HandleKind;
+pub use handle::{Handle, SessionBootstrap};
 pub use http::{
-    parse_fixed_http_response, BrowserContentType, BrowserOrigin, BrowserRequest, BrowserResponse,
-    BrowserRoute, BrowserService, BrowserTransport, ClientEndpoints, LocalFixedHttpTransport,
+    parse_fixed_http_response, BrowserOrigin, BrowserRoute, BrowserService, LocalFixedHttpTransport,
+};
+pub use http::{
+    BrowserContentType, BrowserRequest, BrowserResponse, BrowserTransport, ClientEndpoints,
 };
 pub use identity::Identity;
 pub use savana_kernel_protocol::v2::TaskAuthorizationContextV2 as TaskAuthorizationContext;

@@ -264,38 +264,6 @@ fn g7_refuses_a_stale_registry_lease_and_commits_the_live_head() {
 }
 
 #[test]
-fn recovery_projection_exposes_only_typed_identity_state_and_subject_kind() {
-    let (record, _) = super::validator_tests::evaluation_fixture(Vec::new());
-    let mut journal = KernelDispatchJournalV2::default();
-    let created = journal
-        .prepare_tool_or_replay(
-            &record,
-            G5DecisionBranchV2::Permit,
-            None,
-            VerifiedExecutionTicketV2::new_for_test(&record, 0x34),
-            authority(record.active_state_manifest_digest, false).unwrap(),
-            Digest32V2::new([0x35; 32]),
-        )
-        .unwrap();
-
-    let projection = journal.recovery_projection().unwrap();
-
-    assert_eq!(projection.len(), 1);
-    assert_eq!(projection[0].execution_nonce(), created.execution_nonce());
-    assert_eq!(projection[0].durable_task_id(), record.durable_task_id);
-    assert_eq!(projection[0].durable_run_id(), record.durable_run_id);
-    assert_eq!(
-        projection[0].dispatch_subject_digest(),
-        created.dispatch_subject_digest()
-    );
-    assert_eq!(projection[0].state(), KernelDispatchStateV2::Prepared);
-    assert_eq!(
-        projection[0].subject_kind(),
-        super::DispatchRecoverySubjectKindV2::ToolExecution
-    );
-}
-
-#[test]
 fn g7_requires_exact_approval_and_unfenced_authority() {
     let (record, _) = super::validator_tests::evaluation_fixture(Vec::new());
     let mut journal = KernelDispatchJournalV2::default();

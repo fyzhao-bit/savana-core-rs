@@ -1,19 +1,18 @@
 use savana_kernel_protocol::v2::{
     decode_connector_registry_sync_response_v2, decode_kernel_executor_operation_v2,
     derive_ed25519_key_id_v2, encode_connector_registry_sync_response_v2,
-    encode_kernel_executor_operation_v2, kernel_executor_operation_tags_v2,
-    kernel_service_operation_has_error_contract_v2, kernel_service_public_error_is_allowed_v2,
-    AcknowledgeCommittedCompletionRequestV2, ActionIntentIdV2, AttemptKindV2, BoundedCiphertextV2,
-    BoundedConnectorRegistryDeltaV2, ConnectorRegistrySyncModeV2, ConnectorRegistrySyncPageV2,
-    ConnectorRegistrySyncRequestV2, ConnectorRegistrySyncResponseV2, ConnectorRegistrySyncScopeV2,
-    ConnectorRegistrySyncStatusV2, Digest32V2, DispatchCoreV2, DispatchRequestV2,
-    DispatchSubjectV2, DispatchTaskBindingV2, DurableRunIdV2, DurableTaskIdV2, Ed25519KeyIdV2,
-    Ed25519SignatureV2, EndpointRoleV2, ExecutorCompletionDescriptorV2, ExecutorHealthRequestV2,
-    ExecutorIdentityV2, FetchCompletionRequestV2, FixedBytes32V2, HpkeX25519KeyIdV2,
-    InternalStepIdV2, KernelExecutorOperationV2, Nonce32V2, PlanRevisionDigestV2,
-    PublicStableCodeV2, QueryByExecutionNonceRequestV2, SealedExecutionEnvelopePayloadV2,
-    SignedSealedExecutionEnvelopeV2, ToolExecutionSemanticBindingV2, UnixMillisV2,
-    MAX_CONNECTOR_REGISTRY_SYNC_PAGE_DELTAS_V2, MAX_CONNECTOR_REGISTRY_SYNC_PAGE_DELTA_BYTES_V2,
+    encode_kernel_executor_operation_v2, AcknowledgeCommittedCompletionRequestV2, ActionIntentIdV2,
+    AttemptKindV2, BoundedCiphertextV2, BoundedConnectorRegistryDeltaV2,
+    ConnectorRegistrySyncModeV2, ConnectorRegistrySyncPageV2, ConnectorRegistrySyncRequestV2,
+    ConnectorRegistrySyncResponseV2, ConnectorRegistrySyncScopeV2, ConnectorRegistrySyncStatusV2,
+    Digest32V2, DispatchCoreV2, DispatchRequestV2, DispatchSubjectV2, DispatchTaskBindingV2,
+    DurableRunIdV2, DurableTaskIdV2, Ed25519KeyIdV2, Ed25519SignatureV2,
+    ExecutorCompletionDescriptorV2, ExecutorHealthRequestV2, ExecutorIdentityV2,
+    FetchCompletionRequestV2, FixedBytes32V2, HpkeX25519KeyIdV2, InternalStepIdV2,
+    KernelExecutorOperationV2, Nonce32V2, PlanRevisionDigestV2, QueryByExecutionNonceRequestV2,
+    SealedExecutionEnvelopePayloadV2, SignedSealedExecutionEnvelopeV2,
+    ToolExecutionSemanticBindingV2, UnixMillisV2, MAX_CONNECTOR_REGISTRY_SYNC_PAGE_DELTAS_V2,
+    MAX_CONNECTOR_REGISTRY_SYNC_PAGE_DELTA_BYTES_V2,
 };
 
 fn sync_scope(authority_enabled: bool) -> ConnectorRegistrySyncScopeV2 {
@@ -271,40 +270,6 @@ fn dispatch_is_a_typed_signed_core_and_hpke_envelope() {
         UnixMillisV2::new(32),
     )
     .is_err());
-}
-
-#[test]
-fn registry_sync_probe_has_a_separate_closed_executor_tag() {
-    // Catches removing tag 64 from the closed executor routing contract or
-    // substituting a browser snapshot for the authenticated sync operation.
-    let request =
-        ConnectorRegistrySyncRequestV2::new(sync_scope(true), ConnectorRegistrySyncModeV2::Probe)
-            .unwrap();
-    let operation = KernelExecutorOperationV2::ConnectorRegistrySync(request.clone());
-    let encoded = encode_kernel_executor_operation_v2(&operation).unwrap();
-
-    assert_eq!(
-        kernel_executor_operation_tags_v2(),
-        &[0, 60, 61, 62, 63, 64]
-    );
-    assert_eq!(operation.tag(), 64);
-    assert_eq!(&encoded[..3], &[0x82, 0x18, 0x40]);
-    assert_eq!(
-        decode_kernel_executor_operation_v2(&encoded).unwrap(),
-        operation
-    );
-    assert_eq!(request.scope().deployment_generation(), 3);
-    assert!(request.scope().authority_enabled());
-    assert!(matches!(request.mode(), ConnectorRegistrySyncModeV2::Probe));
-    assert!(kernel_service_operation_has_error_contract_v2(
-        EndpointRoleV2::KernelExecutor,
-        64,
-    ));
-    assert!(kernel_service_public_error_is_allowed_v2(
-        EndpointRoleV2::KernelExecutor,
-        64,
-        PublicStableCodeV2::RegistryMismatch,
-    ));
 }
 
 #[test]

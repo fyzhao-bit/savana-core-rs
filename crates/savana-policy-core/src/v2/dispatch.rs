@@ -545,39 +545,7 @@ pub struct KernelDispatchRecoveryProjectionV2 {
     state: KernelDispatchStateV2,
 }
 
-impl KernelDispatchRecoveryProjectionV2 {
-    pub const fn durable_task_id(self) -> DurableTaskIdV2 {
-        self.durable_task_id
-    }
-
-    pub const fn durable_run_id(self) -> DurableRunIdV2 {
-        self.durable_run_id
-    }
-
-    pub const fn execution_nonce(self) -> Nonce32V2 {
-        self.execution_nonce
-    }
-
-    pub const fn dispatch_core_digest(self) -> Digest32V2 {
-        self.dispatch_core_digest
-    }
-
-    pub const fn dispatch_subject_digest(self) -> Digest32V2 {
-        self.dispatch_subject_digest
-    }
-
-    pub const fn subject_kind(self) -> DispatchRecoverySubjectKindV2 {
-        self.subject_kind
-    }
-
-    pub const fn durable_release_id(self) -> Option<DurableReleaseIdV2> {
-        self.durable_release_id
-    }
-
-    pub const fn state(self) -> KernelDispatchStateV2 {
-        self.state
-    }
-}
+impl KernelDispatchRecoveryProjectionV2 {}
 
 #[derive(Debug, Clone)]
 pub(crate) struct KernelDispatchJournalEntryV2 {
@@ -1212,21 +1180,7 @@ struct ExecutorDispositionReceiptPayloadV2 {
     issued_at: UnixMillisV2,
 }
 
-impl VerifiedExecutorDispositionV2 {
-    #[cfg(test)]
-    pub(crate) fn effect_started_from_preparation_for_test(
-        preparation: DispatchPreparationV2,
-        seed: u8,
-    ) -> Self {
-        Self {
-            execution_nonce: preparation.execution_nonce,
-            dispatch_core_digest: preparation.dispatch_core_digest,
-            dispatch_subject_digest: preparation.dispatch_subject_digest,
-            evidence_digest: Digest32V2::new([seed; 32]),
-            disposition: AuthenticatedEffectDispositionV2::effect_started_for_test(),
-        }
-    }
-}
+impl VerifiedExecutorDispositionV2 {}
 
 impl KernelDispatchJournalV2 {
     pub(crate) fn reconcile(

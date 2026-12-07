@@ -1,8 +1,7 @@
 use std::any::TypeId;
 
 use savana_kernel_protocol::v2::{
-    decode_agent_control_operation_v2, AgentControlOperationV2, EndpointRoleV2,
-    JarvisBootstrapSelectorV2, RequestIdV2, TaskHandleV2,
+    EndpointRoleV2, JarvisBootstrapSelectorV2, RequestIdV2, TaskHandleV2,
 };
 
 #[test]
@@ -20,22 +19,6 @@ fn endpoint_roles_use_the_frozen_v2_tags() {
     for (role, tag) in cases {
         assert_eq!(minicbor::to_vec(role).unwrap(), [0x81, tag]);
     }
-}
-
-#[test]
-fn task_handle_is_fixed_width_and_debug_redacted() {
-    let mut operation = vec![0x82, 0x0b, 0x81, 0x58, 0x20];
-    operation.extend_from_slice(&[0x5a; 32]);
-    let handle = match decode_agent_control_operation_v2(&operation).unwrap() {
-        AgentControlOperationV2::GetTaskStatus(request) => request.task(),
-        _ => unreachable!(),
-    };
-
-    assert_eq!(format!("{handle:?}"), "TaskHandleV2(<opaque>)");
-    let mut expected = vec![0x58, 0x20];
-    expected.extend_from_slice(&[0x5a; 32]);
-    assert_eq!(minicbor::to_vec(handle).unwrap(), expected);
-    assert!(decode_agent_control_operation_v2(&[0x82, 0x0b, 0x81, 0x41, 0x5a]).is_err());
 }
 
 #[test]

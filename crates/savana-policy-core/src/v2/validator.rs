@@ -143,18 +143,6 @@ pub struct ValidatorBuildManifestIdentityV2 {
 }
 
 impl ValidatorBuildManifestIdentityV2 {
-    pub const fn implementation_id(self) -> ImplementationIdV2 {
-        self.implementation_id
-    }
-
-    pub const fn semantic_version(self) -> VersionV2 {
-        self.semantic_version
-    }
-
-    pub const fn build_manifest_digest(self) -> Digest32V2 {
-        self.build_manifest_digest
-    }
-
     pub(crate) fn from_reproducible_build_manifest(
         implementation_id: ImplementationIdV2,
         semantic_version: VersionV2,
@@ -205,10 +193,6 @@ impl VerifiedInternalValidatorImplementationV2 {
             return Err(G5Error::InvalidImplementationIdentity);
         }
         Ok(Self { kind, identity })
-    }
-
-    pub const fn kind(&self) -> InternalValidatorImplementationKindV2 {
-        self.kind
     }
 
     pub const fn declaration(&self) -> InternalValidatorDeclarationV2 {
@@ -274,20 +258,13 @@ impl VerifiedInternalValidatorRegistryV2 {
 }
 
 #[derive(Debug, Clone)]
+#[allow(dead_code)] // parts of this type lost their last reader in the dead-code pass
 pub struct VerifiedInternalValidatorSetV2 {
     implementations: Vec<VerifiedInternalValidatorImplementationV2>,
     kinds: Vec<InternalValidatorImplementationKindV2>,
 }
 
 impl VerifiedInternalValidatorSetV2 {
-    pub fn len(&self) -> usize {
-        self.implementations.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.implementations.is_empty()
-    }
-
     pub fn implementation_kinds(&self) -> &[InternalValidatorImplementationKindV2] {
         &self.kinds
     }
@@ -578,12 +555,6 @@ pub struct G5DecisionIndexV2 {
 }
 
 impl G5DecisionIndexV2 {
-    pub const fn new() -> Self {
-        Self {
-            entries: Vec::new(),
-        }
-    }
-
     pub fn evaluate_or_replay(
         &mut self,
         registry: &VerifiedInternalValidatorRegistryV2,
@@ -684,14 +655,6 @@ impl G5DecisionIndexV2 {
         let resolution = decision_resolution(&entry, G5DecisionResolutionKindV2::Created);
         self.entries.push(entry);
         Ok(resolution)
-    }
-
-    pub fn len(&self) -> usize {
-        self.entries.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
     }
 }
 

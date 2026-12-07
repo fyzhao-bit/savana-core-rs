@@ -1,8 +1,3 @@
-use ed25519_dalek::{
-    Signature as Ed25519Signature, Signer as _, SigningKey, VerifyingKey as Ed25519VerifyingKey,
-};
-use sha2::{Digest as _, Sha256};
-
 use crate::{ProtocolError, StableCode};
 
 use super::{
@@ -11,16 +6,13 @@ use super::{
     decode_kernel_executor_operation_v2, decode_kernel_ingress_operation_v2,
     encode_kernel_agent_operation_v2, encode_kernel_connector_control_operation_v2,
     encode_kernel_executor_operation_v2, encode_kernel_ingress_operation_v2, BootIdV2, Digest32V2,
-    Ed25519KeyIdV2, EndpointRoleV2, KernelAgentOperationV2, KernelConnectorControlOperationV2,
+    EndpointRoleV2, KernelAgentOperationV2, KernelConnectorControlOperationV2,
     KernelExecutorOperationV2, KernelIngressOperationV2, RequestIdV2, ServiceIdentityV2,
     UnixMillisV2, PROTOCOL_MAJOR, PROTOCOL_MINOR,
 };
 
 const REQUEST_FIELDS: u64 = 12;
-const RESPONSE_PAYLOAD_FIELDS: u64 = 10;
-const RESPONSE_SIGNATURE_DOMAIN: &[u8] = b"SAVANA_KERNEL_SERVICE_RESPONSE_SIGNATURE_V2\0";
 const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
-const MAX_SIGNED_RESPONSE_BYTES: usize = MAX_BODY_BYTES + 4 * 1024;
 const MAX_BODY_DEPTH: usize = 32;
 const MAX_BODY_ITEMS: u64 = 65_536;
 
@@ -326,13 +318,6 @@ impl KernelServiceResponseV2 {
             Self::Error(code) => Some(*code),
         }
     }
-
-    fn validate(&self) -> Result<(), ProtocolError> {
-        match self {
-            Self::Success(body) => validate_canonical_body(body),
-            Self::Error(_) => Ok(()),
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -348,35 +333,6 @@ pub struct KernelServiceResponseEnvelopeV2 {
 }
 
 impl KernelServiceResponseEnvelopeV2 {
-    #[allow(clippy::too_many_arguments)]
-    pub fn from_authenticated_connection(
-        role: EndpointRoleV2,
-        request_id: RequestIdV2,
-        service_boot_id: BootIdV2,
-        service_identity: ServiceIdentityV2,
-        active_state_manifest_digest: Digest32V2,
-        deployment_generation: u64,
-        operation_tag: u16,
-        response: KernelServiceResponseV2,
-    ) -> Result<Self, ProtocolError> {
-        let value = Self {
-            role,
-            request_id,
-            service_boot_id,
-            service_identity,
-            active_state_manifest_digest,
-            deployment_generation,
-            operation_tag,
-            response,
-        };
-        value.validate()?;
-        Ok(value)
-    }
-
-    pub const fn role(&self) -> EndpointRoleV2 {
-        self.role
-    }
-
     pub const fn request_id(&self) -> RequestIdV2 {
         self.request_id
     }
@@ -387,10 +343,6 @@ impl KernelServiceResponseEnvelopeV2 {
 
     pub const fn service_identity(&self) -> ServiceIdentityV2 {
         self.service_identity
-    }
-
-    pub const fn active_state_manifest_digest(&self) -> Digest32V2 {
-        self.active_state_manifest_digest
     }
 
     pub const fn deployment_generation(&self) -> u64 {
@@ -404,188 +356,6 @@ impl KernelServiceResponseEnvelopeV2 {
     pub const fn response(&self) -> &KernelServiceResponseV2 {
         &self.response
     }
-
-    fn validate(&self) -> Result<(), ProtocolError> {
-        if !matches!(
-            self.role,
-            EndpointRoleV2::AgentKernel
-                | EndpointRoleV2::IngressKernel
-                | EndpointRoleV2::KernelExecutor
-        ) || !tag_allowed(self.role, self.operation_tag)
-            || is_zero(self.request_id.as_bytes())
-            || is_zero(self.service_boot_id.as_bytes())
-            || is_zero(self.service_identity.as_bytes())
-            || is_zero(self.active_state_manifest_digest.as_bytes())
-            || self.deployment_generation == 0
-        {
-            return Err(ProtocolError::stable(StableCode::ProtocolMalformedCbor));
-        }
-        self.response.validate()
-    }
-}
-
-pub fn sign_kernel_service_response_envelope_v2(
-    value: &KernelServiceResponseEnvelopeV2,
-    signing_key_id: Ed25519KeyIdV2,
-    signing_key: &SigningKey,
-) -> Result<Vec<u8>, ProtocolError> {
-    value.validate()?;
-    if is_zero(signing_key_id.as_bytes()) {
-        return Err(ProtocolError::stable(StableCode::IdentityInvalidSignature));
-    }
-    let payload = encode_response_payload(value)?;
-    let payload_digest: [u8; 32] = Sha256::digest(&payload).into();
-    let mut signature_input =
-        Vec::with_capacity(RESPONSE_SIGNATURE_DOMAIN.len() + payload_digest.len());
-    signature_input.extend_from_slice(RESPONSE_SIGNATURE_DOMAIN);
-    signature_input.extend_from_slice(&payload_digest);
-    let signature = signing_key.sign(&signature_input).to_bytes();
-    encode_signed_response(&payload, signing_key_id, &signature)
-}
-
-pub fn verify_kernel_service_response_envelope_v2(
-    canonical_signed_response: &[u8],
-    expected_signing_key_id: Ed25519KeyIdV2,
-    signing_public_key: [u8; 32],
-) -> Result<KernelServiceResponseEnvelopeV2, ProtocolError> {
-    if canonical_signed_response.is_empty()
-        || canonical_signed_response.len() > MAX_SIGNED_RESPONSE_BYTES
-    {
-        return Err(ProtocolError::stable(StableCode::ProtocolFrameTooLarge));
-    }
-    scan_single(canonical_signed_response)?;
-    let mut decoder = minicbor::Decoder::new(canonical_signed_response);
-    if decoder.array().map_err(ProtocolError::malformed)? != Some(3) {
-        return Err(ProtocolError::stable(StableCode::ProtocolMalformedCbor));
-    }
-    let payload = decoder.bytes().map_err(ProtocolError::malformed)?.to_vec();
-    let signing_key_id = Ed25519KeyIdV2::new(decode_fixed::<32>(&mut decoder)?);
-    let signature = decode_fixed::<64>(&mut decoder)?;
-    if decoder.position() != canonical_signed_response.len() {
-        return Err(ProtocolError::stable(StableCode::ProtocolMalformedCbor));
-    }
-    if encode_signed_response(&payload, signing_key_id, &signature)? != canonical_signed_response {
-        return Err(ProtocolError::stable(StableCode::ProtocolNonCanonicalCbor));
-    }
-    if signing_key_id != expected_signing_key_id || is_zero(expected_signing_key_id.as_bytes()) {
-        return Err(ProtocolError::stable(StableCode::IdentityInvalidSignature));
-    }
-    let verifying_key = Ed25519VerifyingKey::from_bytes(&signing_public_key)
-        .map_err(|_| ProtocolError::stable(StableCode::IdentityInvalidSignature))?;
-    let payload_digest: [u8; 32] = Sha256::digest(&payload).into();
-    let mut signature_input =
-        Vec::with_capacity(RESPONSE_SIGNATURE_DOMAIN.len() + payload_digest.len());
-    signature_input.extend_from_slice(RESPONSE_SIGNATURE_DOMAIN);
-    signature_input.extend_from_slice(&payload_digest);
-    verifying_key
-        .verify_strict(&signature_input, &Ed25519Signature::from_bytes(&signature))
-        .map_err(|_| ProtocolError::stable(StableCode::IdentityInvalidSignature))?;
-    let value = decode_response_payload(&payload)?;
-    if encode_response_payload(&value)? != payload {
-        return Err(ProtocolError::stable(StableCode::ProtocolNonCanonicalCbor));
-    }
-    Ok(value)
-}
-
-fn encode_response_payload(
-    value: &KernelServiceResponseEnvelopeV2,
-) -> Result<Vec<u8>, ProtocolError> {
-    value.validate()?;
-    let mut encoder = minicbor::Encoder::new(Vec::new());
-    encoder
-        .array(RESPONSE_PAYLOAD_FIELDS)
-        .and_then(|encoder| encoder.u16(PROTOCOL_MAJOR))
-        .and_then(|encoder| encoder.u16(PROTOCOL_MINOR))
-        .map_err(ProtocolError::malformed)?;
-    minicbor::Encode::encode(&value.role, &mut encoder, &mut ())
-        .map_err(ProtocolError::malformed)?;
-    encode_fixed(&mut encoder, value.request_id.as_bytes())?;
-    encode_fixed(&mut encoder, value.service_boot_id.as_bytes())?;
-    encode_fixed(&mut encoder, value.service_identity.as_bytes())?;
-    encode_fixed(&mut encoder, value.active_state_manifest_digest.as_bytes())?;
-    encoder
-        .u64(value.deployment_generation)
-        .and_then(|encoder| encoder.u16(value.operation_tag))
-        .map_err(ProtocolError::malformed)?;
-    match &value.response {
-        KernelServiceResponseV2::Success(body) => {
-            encoder
-                .array(2)
-                .and_then(|encoder| encoder.u16(0))
-                .and_then(|encoder| encoder.bytes(body))
-                .map_err(ProtocolError::malformed)?;
-        }
-        KernelServiceResponseV2::Error(code) => {
-            encoder
-                .array(2)
-                .and_then(|encoder| encoder.u16(1))
-                .map_err(ProtocolError::malformed)?;
-            minicbor::Encode::encode(code, &mut encoder, &mut ())
-                .map_err(ProtocolError::malformed)?;
-        }
-    }
-    Ok(encoder.into_writer())
-}
-
-fn decode_response_payload(bytes: &[u8]) -> Result<KernelServiceResponseEnvelopeV2, ProtocolError> {
-    let mut decoder = minicbor::Decoder::new(bytes);
-    if decoder.array().map_err(ProtocolError::malformed)? != Some(RESPONSE_PAYLOAD_FIELDS)
-        || decoder.u16().map_err(ProtocolError::malformed)? != PROTOCOL_MAJOR
-        || decoder.u16().map_err(ProtocolError::malformed)? != PROTOCOL_MINOR
-    {
-        return Err(ProtocolError::stable(StableCode::ProtocolMalformedCbor));
-    }
-    let mut context = V2DecodeContext;
-    let role =
-        <EndpointRoleV2 as minicbor::Decode<V2DecodeContext>>::decode(&mut decoder, &mut context)
-            .map_err(ProtocolError::from_typed_decode)?;
-    let request_id = RequestIdV2::new(decode_fixed::<16>(&mut decoder)?);
-    let service_boot_id = BootIdV2::new(decode_fixed::<32>(&mut decoder)?);
-    let service_identity = ServiceIdentityV2::new(decode_fixed::<32>(&mut decoder)?);
-    let active_state_manifest_digest = Digest32V2::new(decode_fixed::<32>(&mut decoder)?);
-    let deployment_generation = decoder.u64().map_err(ProtocolError::malformed)?;
-    let operation_tag = decoder.u16().map_err(ProtocolError::malformed)?;
-    if decoder.array().map_err(ProtocolError::malformed)? != Some(2) {
-        return Err(ProtocolError::stable(StableCode::ProtocolMalformedCbor));
-    }
-    let response = match decoder.u16().map_err(ProtocolError::malformed)? {
-        0 => KernelServiceResponseV2::success(
-            decoder.bytes().map_err(ProtocolError::malformed)?.to_vec(),
-        )?,
-        1 => KernelServiceResponseV2::error(
-            <StableCode as minicbor::Decode<V2DecodeContext>>::decode(&mut decoder, &mut context)
-                .map_err(ProtocolError::from_typed_decode)?,
-        ),
-        _ => return Err(ProtocolError::stable(StableCode::ProtocolMalformedCbor)),
-    };
-    if decoder.position() != bytes.len() {
-        return Err(ProtocolError::stable(StableCode::ProtocolMalformedCbor));
-    }
-    KernelServiceResponseEnvelopeV2::from_authenticated_connection(
-        role,
-        request_id,
-        service_boot_id,
-        service_identity,
-        active_state_manifest_digest,
-        deployment_generation,
-        operation_tag,
-        response,
-    )
-}
-
-fn encode_signed_response(
-    payload: &[u8],
-    signing_key_id: Ed25519KeyIdV2,
-    signature: &[u8; 64],
-) -> Result<Vec<u8>, ProtocolError> {
-    let mut encoder = minicbor::Encoder::new(Vec::new());
-    encoder
-        .array(3)
-        .and_then(|encoder| encoder.bytes(payload))
-        .and_then(|encoder| encoder.bytes(signing_key_id.as_bytes()))
-        .and_then(|encoder| encoder.bytes(signature))
-        .map_err(ProtocolError::malformed)?;
-    Ok(encoder.into_writer())
 }
 
 fn operation_with_tag(tag: u16, body: &[u8]) -> Result<Vec<u8>, ProtocolError> {
@@ -626,23 +396,6 @@ const fn tag_allowed(role: EndpointRoleV2, tag: u16) -> bool {
         EndpointRoleV2::IngressKernel => tag == 0 || (tag >= 40 && tag <= 57),
         EndpointRoleV2::KernelExecutor => tag == 0 || (tag >= 60 && tag <= 64),
         _ => false,
-    }
-}
-
-/// Returns the complete, closed operation-tag registry for one authenticated
-/// kernel-service role. Roles outside the three kernel service edges have no
-/// entry in this registry.
-pub const fn kernel_service_operation_tags_for_role_v2(
-    role: EndpointRoleV2,
-) -> Option<&'static [u16]> {
-    match role {
-        EndpointRoleV2::AgentKernel => Some(&[
-            0, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
-            41, 42, 43, 70, 71, 72, 73, 74, 75, 76,
-        ]),
-        EndpointRoleV2::IngressKernel => Some(super::kernel_ingress_operation_tags_v2()),
-        EndpointRoleV2::KernelExecutor => Some(super::kernel_executor_operation_tags_v2()),
-        _ => None,
     }
 }
 

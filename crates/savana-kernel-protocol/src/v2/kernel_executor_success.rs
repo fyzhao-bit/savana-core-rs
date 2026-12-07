@@ -1089,31 +1089,6 @@ pub fn encode_executor_health_response_v2(
     Ok(encoder.into_writer())
 }
 
-pub fn decode_executor_health_response_v2(
-    bytes: &[u8],
-) -> Result<ExecutorHealthResponseV2, ProtocolError> {
-    exact_decode(
-        bytes,
-        |decoder, _context| {
-            expect_array(decoder, 11)?;
-            ExecutorHealthResponseV2::new(
-                decoder.bool().map_err(ProtocolError::malformed)?,
-                Digest32V2::new(decode_fixed::<32>(decoder)?),
-                decoder.u64().map_err(ProtocolError::malformed)?,
-                decoder.u64().map_err(ProtocolError::malformed)?,
-                ExecutorIdentityV2::new(decode_fixed::<32>(decoder)?),
-                HpkeX25519KeyIdV2::new(decode_fixed::<32>(decoder)?),
-                decoder.u16().map_err(ProtocolError::malformed)?,
-                decoder.u64().map_err(ProtocolError::malformed)?,
-                Digest32V2::new(decode_fixed::<32>(decoder)?),
-                decoder.u32().map_err(ProtocolError::malformed)?,
-                decode_optional_public_error(decoder)?,
-            )
-        },
-        encode_executor_health_response_v2,
-    )
-}
-
 pub fn encode_connector_registry_sync_response_v2(
     value: &ConnectorRegistrySyncResponseV2,
 ) -> Result<Vec<u8>, ProtocolError> {
@@ -1607,17 +1582,6 @@ fn encode_optional_public_error(
             .map(|_| ())
             .map_err(ProtocolError::malformed),
         None => encoder.null().map(|_| ()).map_err(ProtocolError::malformed),
-    }
-}
-
-fn decode_optional_public_error(
-    decoder: &mut minicbor::Decoder<'_>,
-) -> Result<Option<PublicStableCodeV2>, ProtocolError> {
-    if decoder.datatype().map_err(ProtocolError::malformed)? == minicbor::data::Type::Null {
-        decoder.null().map_err(ProtocolError::malformed)?;
-        Ok(None)
-    } else {
-        PublicStableCodeV2::from_tag(decoder.u16().map_err(ProtocolError::malformed)?).map(Some)
     }
 }
 

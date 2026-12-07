@@ -225,15 +225,7 @@ pub struct AbstractSlotV2 {
     permitted_relations: Vec<RelationIdV2>,
 }
 
-impl AbstractSlotV2 {
-    pub const fn reference(&self) -> PlannerSlotRefV2 {
-        self.reference
-    }
-
-    pub const fn kind(&self) -> SlotKindV2 {
-        self.kind
-    }
-}
+impl AbstractSlotV2 {}
 
 impl<C> minicbor::Encode<C> for AbstractSlotV2 {
     fn encode<W: minicbor::encode::Write>(

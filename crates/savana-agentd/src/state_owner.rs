@@ -36,6 +36,7 @@ pub enum AgentTaskStateOwnerErrorV2 {
     Task(AgentTaskErrorV2),
 }
 
+#[allow(dead_code)] // parts of this type lost their last reader in the dead-code pass
 enum AgentTaskOwnerCommandV2 {
     PrepareIngress {
         context: AuthenticatedJarvisControlV2,
@@ -87,6 +88,7 @@ enum AgentTaskOwnerResponseV2 {
     PendingStatusQuery(Box<PendingTaskStatusQueryV2>),
     PendingCancellation(Box<PendingTaskCancellationV2>),
     CancelTask(CancelTaskResponseV2),
+    #[allow(dead_code)] // parts of this type lost their last reader in the dead-code pass
     RecoveryProjection(Vec<AgentTaskRecoveryProjectionV2>),
     Unit,
 }
@@ -303,16 +305,6 @@ impl AgentTaskStateOwnerV2 {
             deadline,
         )? {
             AgentTaskOwnerResponseV2::CancelTask(value) => Ok(value),
-            _ => Err(AgentTaskStateOwnerErrorV2::Unavailable),
-        }
-    }
-
-    pub fn recovery_projection(
-        &self,
-        deadline: Instant,
-    ) -> Result<Vec<AgentTaskRecoveryProjectionV2>, AgentTaskStateOwnerErrorV2> {
-        match self.request(AgentTaskOwnerCommandV2::RecoveryProjection, deadline)? {
-            AgentTaskOwnerResponseV2::RecoveryProjection(value) => Ok(value),
             _ => Err(AgentTaskStateOwnerErrorV2::Unavailable),
         }
     }

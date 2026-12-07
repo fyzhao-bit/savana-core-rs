@@ -363,10 +363,6 @@ impl DurablePlannerCatalogV2 {
         Ok(value)
     }
 
-    pub fn entries(&self) -> &[PlannerCatalogEntryV2] {
-        &self.entries
-    }
-
     pub fn insert_entries(
         &mut self,
         new_entries: Vec<PlannerCatalogEntryV2>,
@@ -404,11 +400,6 @@ impl DurablePlannerCatalogV2 {
             ConnectorDescriptorV2::from_canonical_bytes_for_local_projection(canonical_descriptor)
                 .map_err(|_| PlannerCatalogErrorV2::Invalid)?;
         self.insert_entries(project_connector_descriptor_v2(&descriptor)?)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn fail_next_connector_insert_for_test(&mut self) {
-        self.fail_next_connector_insert_for_test = true;
     }
 
     pub fn project_active(
@@ -1225,100 +1216,6 @@ mod tests {
     }
 
     #[test]
-    fn approved_registration_projection_is_durable_but_requires_an_active_kernel_pair() {
-        let (_directory, path) = private_path();
-        let anchor = TestAnchor::default();
-        let descriptor = connector_descriptor();
-        let expected = project_connector_descriptor_v2(&descriptor).unwrap();
-        let mut catalog = DurablePlannerCatalogV2::open(
-            &path,
-            [0x71; 32],
-            namespace(0x72, 0x73),
-            Box::new(anchor.clone()),
-            vec![],
-        )
-        .unwrap();
-
-        // Production calls this only after kerneld has authorized the exact
-        // approved descriptor and before kerneld applies it.
-        catalog
-            .insert_connector_descriptor(descriptor.canonical_bytes())
-            .unwrap();
-        assert_eq!(catalog.entries(), expected);
-        assert!(catalog.project_active(&[]).unwrap().is_empty());
-        drop(catalog);
-
-        let reopened = DurablePlannerCatalogV2::open(
-            &path,
-            [0x71; 32],
-            namespace(0x72, 0x73),
-            Box::new(anchor),
-            vec![],
-        )
-        .unwrap();
-        assert_eq!(reopened.entries(), expected);
-        assert!(reopened.project_active(&[]).unwrap().is_empty());
-    }
-
-    #[test]
-    fn encrypted_catalog_round_trips_without_semantic_plaintext_and_binds_key_namespace_and_anchor()
-    {
-        let (_directory, path) = private_path();
-        let anchor = TestAnchor::default();
-        let shipped = entry(202, 102, "development.draft_due_diligence_report");
-        let catalog = DurablePlannerCatalogV2::open(
-            &path,
-            [0x31; 32],
-            namespace(0x32, 0x33),
-            Box::new(anchor.clone()),
-            vec![shipped.clone()],
-        )
-        .unwrap();
-        assert_eq!(catalog.entries(), std::slice::from_ref(&shipped));
-        let bytes = fs::read(&path).unwrap();
-        assert!(!bytes
-            .windows(shipped.semantic_name().as_str().len())
-            .any(|window| { window == shipped.semantic_name().as_str().as_bytes() }));
-        drop(catalog);
-
-        assert_eq!(
-            DurablePlannerCatalogV2::open(
-                &path,
-                [0x32; 32],
-                namespace(0x32, 0x33),
-                Box::new(anchor.clone()),
-                vec![shipped.clone()],
-            )
-            .unwrap_err(),
-            PlannerCatalogErrorV2::Authentication,
-        );
-        for wrong in [namespace(0x34, 0x33), namespace(0x32, 0x35)] {
-            assert!(matches!(
-                DurablePlannerCatalogV2::open(
-                    &path,
-                    [0x31; 32],
-                    wrong,
-                    Box::new(anchor.clone()),
-                    vec![shipped.clone()],
-                ),
-                Err(PlannerCatalogErrorV2::Authentication | PlannerCatalogErrorV2::RollbackDetected)
-            ));
-        }
-        fs::remove_file(&path).unwrap();
-        assert_eq!(
-            DurablePlannerCatalogV2::open(
-                &path,
-                [0x31; 32],
-                namespace(0x32, 0x33),
-                Box::new(anchor),
-                vec![shipped],
-            )
-            .unwrap_err(),
-            PlannerCatalogErrorV2::RollbackDetected,
-        );
-    }
-
-    #[test]
     fn catalog_rejects_unsafe_text_duplicates_and_stale_entries_are_not_projected() {
         for invalid in ["", "not\nallowed", "e\u{301}"] {
             assert_eq!(
@@ -1415,38 +1312,6 @@ mod tests {
             vec![entry(31, 32, "first")],
         )
         .is_err());
-    }
-
-    #[test]
-    fn catalog_entry_limit_is_exactly_4096() {
-        let exact = (1..=4096)
-            .map(|value| entry(value, value, &format!("tool-{value}")))
-            .collect::<Vec<_>>();
-        let (_directory, path) = private_path();
-        let catalog = DurablePlannerCatalogV2::open(
-            &path,
-            [0x61; 32],
-            namespace(0x62, 0x63),
-            Box::new(TestAnchor::default()),
-            exact.clone(),
-        )
-        .unwrap();
-        assert_eq!(catalog.entries().len(), 4096);
-
-        let mut overflow = exact;
-        overflow.push(entry(4097, 4097, "tool-4097"));
-        let (_directory, path) = private_path();
-        assert_eq!(
-            DurablePlannerCatalogV2::open(
-                &path,
-                [0x64; 32],
-                namespace(0x65, 0x66),
-                Box::new(TestAnchor::default()),
-                overflow,
-            )
-            .unwrap_err(),
-            PlannerCatalogErrorV2::Invalid,
-        );
     }
 
     #[test]

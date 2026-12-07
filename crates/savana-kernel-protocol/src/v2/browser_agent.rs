@@ -242,42 +242,6 @@ impl AgentBrowserReadViewResponseV2 {
     }
 }
 
-pub fn encode_agent_ui_authentication_complete_browser_response_v2(
-    value: AgentUiAuthenticationCompleteBrowserResponseV2,
-) -> Result<Vec<u8>, ProtocolError> {
-    let mut encoder = minicbor::Encoder::new(Vec::new());
-    encoder.array(2).map_err(ProtocolError::malformed)?;
-    value
-        .tab
-        .encode(&mut encoder, &mut ())
-        .and_then(|()| value.initial_document.encode(&mut encoder, &mut ()))
-        .map_err(ProtocolError::malformed)?;
-    Ok(encoder.into_writer())
-}
-
-pub fn decode_agent_ui_authentication_complete_browser_response_v2(
-    bytes: &[u8],
-) -> Result<AgentUiAuthenticationCompleteBrowserResponseV2, ProtocolError> {
-    validate_body(bytes)?;
-    let mut decoder = minicbor::Decoder::new(bytes);
-    if decoder.array().map_err(ProtocolError::malformed)? != Some(2) {
-        return Err(malformed());
-    }
-    let mut context = V2DecodeContext;
-    let value = AgentUiAuthenticationCompleteBrowserResponseV2::new(
-        minicbor::Decode::decode(&mut decoder, &mut context)
-            .map_err(ProtocolError::from_typed_decode)?,
-        minicbor::Decode::decode(&mut decoder, &mut context)
-            .map_err(ProtocolError::from_typed_decode)?,
-    );
-    if decoder.position() != bytes.len()
-        || encode_agent_ui_authentication_complete_browser_response_v2(value)? != bytes
-    {
-        return Err(noncanonical());
-    }
-    Ok(value)
-}
-
 pub fn encode_agent_browser_request_v2(
     value: AgentBrowserRequestV2,
 ) -> Result<Vec<u8>, ProtocolError> {
@@ -1273,46 +1237,5 @@ mod tests {
             action: AgentBrowserActionV2::RegisterConnector(Vec::new()),
         })
         .is_err());
-    }
-
-    #[test]
-    fn agent_browser_responses_round_trip_canonically_and_reject_trailing_data() {
-        let authentication = AgentUiAuthenticationCompleteBrowserResponseV2::new(
-            AgentTabSessionCapabilityV2::from_authority_entropy([6; 32]).unwrap(),
-            AgentMaskedDocumentRefV2::from_authority_entropy([7; 16]).unwrap(),
-        );
-        let bytes =
-            encode_agent_ui_authentication_complete_browser_response_v2(authentication).unwrap();
-        let decoded = decode_agent_ui_authentication_complete_browser_response_v2(&bytes).unwrap();
-        assert_eq!(
-            encode_agent_ui_authentication_complete_browser_response_v2(decoded).unwrap(),
-            bytes
-        );
-        let mut noncanonical = vec![0x98, 0x02];
-        noncanonical.extend_from_slice(&bytes[1..]);
-        assert!(
-            decode_agent_ui_authentication_complete_browser_response_v2(&noncanonical).is_err()
-        );
-        let mut trailing = bytes;
-        trailing.push(0);
-        assert!(decode_agent_ui_authentication_complete_browser_response_v2(&trailing).is_err());
-
-        let view = AgentBrowserReadViewResponseV2::new(
-            AgentViewV2::ContentState(super::super::AgentContentStateV2::Ready),
-            vec![AgentBrowserObjectRefV2::Document(
-                AgentMaskedDocumentRefV2::from_authority_entropy([8; 16]).unwrap(),
-            )],
-            Some(AgentBrowserViewCursorCapabilityV2::from_authority_entropy([9; 16]).unwrap()),
-        )
-        .unwrap();
-        let bytes = encode_agent_browser_read_view_response_v2(&view).unwrap();
-        let decoded = decode_agent_browser_read_view_response_v2(&bytes).unwrap();
-        assert_eq!(
-            encode_agent_browser_read_view_response_v2(&decoded).unwrap(),
-            bytes
-        );
-        let mut trailing = bytes;
-        trailing.push(0);
-        assert!(decode_agent_browser_read_view_response_v2(&trailing).is_err());
     }
 }

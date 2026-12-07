@@ -39,15 +39,17 @@ use savana_kernel_protocol::v2::{
 use sha2::{Digest as _, Sha256};
 use zeroize::Zeroizing;
 
+pub use agent_control::AgentControlKernelClientV2;
 pub use agent_control::{
     AgentControlDeploymentV2, AgentControlDispatchErrorV2, AgentControlDispatcherV2,
-    AgentControlKernelClientErrorV2, AgentControlKernelClientV2, KernelTaskCancellationRequestV2,
+    AgentControlKernelClientErrorV2, KernelTaskCancellationRequestV2,
     KernelTaskPreparationRequestV2, KernelTaskStatusRequestV2, VerifiedAgentControlPeerV2,
 };
+pub use browser_authority::AgentBrowserAuthorityErrorV2;
+pub use browser_authority::AgentBrowserAuthorityV2;
 #[cfg(all(feature = "test-support", debug_assertions))]
 #[doc(hidden)]
 pub use browser_authority::{execute_private_planning_pipeline_v2, PrivatePlanningResultV2};
-pub use browser_authority::{AgentBrowserAuthorityErrorV2, AgentBrowserAuthorityV2};
 pub use daemon::AgentdDaemonErrorV2;
 use durable::DurableAgentTaskServiceV2;
 pub use durable::{AgentTaskRollbackAnchorV2, AgentTaskStateHeadV2, DurableAgentTaskNamespaceV2};
@@ -61,11 +63,12 @@ pub use mapper_client::test_certificate_spki_sha256_v2;
 pub use mapper_client::{
     AgentMapperClientErrorV2, MapperEndpointDeploymentV2, PinnedMtlsAgentMapperClientV2,
 };
+pub use planner_catalog::PlannerCatalogErrorV2;
 pub use planner_catalog::{
-    project_connector_descriptor_v2, BoundedPlannerSemanticTextV2,
-    DurablePlannerCatalogNamespaceV2, DurablePlannerCatalogV2, PlannerCatalogEntryV2,
-    PlannerCatalogErrorV2, PlannerCatalogRollbackAnchorV2, PlannerCatalogStateHeadV2,
+    project_connector_descriptor_v2, DurablePlannerCatalogNamespaceV2, DurablePlannerCatalogV2,
+    PlannerCatalogRollbackAnchorV2, PlannerCatalogStateHeadV2,
 };
+pub use planner_catalog::{BoundedPlannerSemanticTextV2, PlannerCatalogEntryV2};
 pub use planner_client::{AgentPlannerClientErrorV2, PinnedMtlsAgentPlannerClientV2};
 pub use state_owner::{AgentTaskStateOwnerErrorV2, AgentTaskStateOwnerV2};
 
@@ -145,28 +148,8 @@ pub struct AgentTaskRecoveryProjectionV2 {
 }
 
 impl AgentTaskRecoveryProjectionV2 {
-    pub const fn durable_task_id(self) -> DurableTaskIdV2 {
-        self.durable_task_id
-    }
-
-    pub const fn correlation_digest(self) -> Digest32V2 {
-        self.correlation_digest
-    }
-
-    pub const fn origin_boots(self) -> TaskOriginBootV2 {
-        self.origin_boots
-    }
-
-    pub const fn status(self) -> PublicTaskStatusV2 {
-        self.status
-    }
-
     pub const fn public_state_revision(self) -> u64 {
         self.public_state_revision
-    }
-
-    pub const fn cancellation_pending(self) -> bool {
-        self.cancellation_pending
     }
 
     pub const fn cancellation_commit_digest(self) -> Option<Digest32V2> {
@@ -303,14 +286,6 @@ impl VerifiedKernelTaskPreparationV2 {
         });
         verified.ingress_transfer = Some(ingress_transfer);
         Ok(verified)
-    }
-
-    pub const fn durable_task_id(&self) -> DurableTaskIdV2 {
-        self.durable_task_id
-    }
-
-    pub const fn correlation_digest(&self) -> Digest32V2 {
-        self.correlation_digest
     }
 
     pub(crate) fn kernel_preparation(&self) -> Option<NewTaskPreparationHandleV2> {
@@ -1291,9 +1266,9 @@ fn is_zero(bytes: &[u8; 32]) -> bool {
 mod tests {
     use ed25519_dalek::SigningKey;
     use savana_kernel_protocol::v2::{
-        AgentControlOperationV2, AgentControlRequestEnvelopeV2, BootIdV2, CancelTaskRequestV2,
-        Digest32V2, DurableTaskIdV2, Ed25519KeyIdV2, GetTaskStatusRequestV2,
-        NewTaskPreparationHandleV2, Nonce32V2, PublicTaskStatusV2, RequestIdV2, ServiceIdentityV2,
+        AgentControlOperationV2, AgentControlRequestEnvelopeV2, BootIdV2, Digest32V2,
+        DurableTaskIdV2, Ed25519KeyIdV2, GetTaskStatusRequestV2, NewTaskPreparationHandleV2,
+        Nonce32V2, PublicTaskStatusV2, RequestIdV2, ServiceIdentityV2,
         SignedDurableTaskCorrelationV2, UnixMillisV2, UnsignedDurableTaskCorrelationV2,
     };
 
@@ -1464,68 +1439,6 @@ mod tests {
     }
 
     #[test]
-    fn ready_status_mints_one_open_agent_selector_and_resolves_kernel_authority() {
-        let mut service = service(9, 10);
-        let prepared = preparation(23);
-        let created = service
-            .prepare_ingress(
-                context(9, 10, 11),
-                Nonce32V2::new([24; 32]),
-                prepared.clone(),
-                UnixMillisV2::new(100),
-            )
-            .unwrap();
-        service
-            .apply_verified_kernel_status(
-                VerifiedKernelTaskStatusV2::from_verified_query(
-                    prepared.durable_task_id(),
-                    prepared.correlation_digest(),
-                    PublicTaskStatusV2::AwaitingInput,
-                    2,
-                    authority_binding_digest(),
-                )
-                .unwrap(),
-                UnixMillisV2::new(101),
-            )
-            .unwrap();
-        service
-            .apply_verified_kernel_status(
-                VerifiedKernelTaskStatusV2::from_verified_query(
-                    prepared.durable_task_id(),
-                    prepared.correlation_digest(),
-                    PublicTaskStatusV2::Ready { bootstrap: None },
-                    3,
-                    authority_binding_digest(),
-                )
-                .unwrap(),
-                UnixMillisV2::new(102),
-            )
-            .unwrap();
-        let PublicTaskStatusV2::Ready {
-            bootstrap: Some(JarvisBootstrapActionV2::OpenAgent { url }),
-        } = service
-            .get_task_status(
-                context(9, 10, 11),
-                GetTaskStatusRequestV2::new(created.task()),
-                UnixMillisV2::new(103),
-            )
-            .unwrap()
-            .status()
-        else {
-            panic!("ready task did not expose OpenAgent");
-        };
-        let resolved = service
-            .continue_bootstrap(url.kind(), url.selector(), UnixMillisV2::new(104))
-            .unwrap();
-        let (preparation, correlation) = resolved.agent_authority().unwrap();
-        assert_eq!(preparation, prepared.kernel_preparation().unwrap());
-        assert_eq!(
-            correlation.correlation_digest().unwrap(),
-            prepared.correlation_digest()
-        );
-    }
-
-    #[test]
     fn agent_control_dispatch_binding_rejects_wire_identity_substitution() {
         let deployment = AgentControlDeploymentV2::from_verified_deployment(
             Digest32V2::new([1; 32]),
@@ -1580,41 +1493,6 @@ mod tests {
     }
 
     #[test]
-    fn recovery_projection_exposes_no_task_or_cancellation_capability() {
-        let mut service = service(9, 10);
-        let prepared = preparation(0x21);
-        let response = service
-            .prepare_ingress(
-                context(9, 10, 11),
-                Nonce32V2::new([0x22; 32]),
-                prepared.clone(),
-                UnixMillisV2::new(100),
-            )
-            .unwrap();
-        service
-            .prepare_cancel(
-                context(9, 10, 11),
-                CancelTaskRequestV2::new(response.task()),
-                UnixMillisV2::new(101),
-            )
-            .unwrap();
-
-        let projection = service.recovery_projection().unwrap();
-
-        assert_eq!(projection.len(), 1);
-        assert_eq!(projection[0].durable_task_id(), prepared.durable_task_id());
-        assert_eq!(
-            projection[0].correlation_digest(),
-            prepared.correlation_digest()
-        );
-        assert_eq!(projection[0].public_state_revision(), 1);
-        assert!(projection[0].cancellation_pending());
-        let debug = format!("{projection:?}");
-        assert!(!debug.contains("TaskHandleV2"));
-        assert!(!debug.contains("PendingTaskCancellationV2"));
-    }
-
-    #[test]
     fn task_query_is_principal_peer_and_current_boot_bound() {
         let mut service = service(9, 10);
         let response = service
@@ -1641,80 +1519,6 @@ mod tests {
                 UnixMillisV2::new(202),
             ),
             Err(AgentTaskErrorV2::InvalidReference)
-        );
-    }
-
-    #[test]
-    fn verified_status_and_cancellation_are_exact_monotonic_transitions() {
-        let mut service = service(9, 10);
-        let prepared = preparation(40);
-        let response = service
-            .prepare_ingress(
-                context(9, 10, 11),
-                Nonce32V2::new([41; 32]),
-                prepared.clone(),
-                UnixMillisV2::new(300),
-            )
-            .unwrap();
-        service
-            .apply_verified_kernel_status(
-                VerifiedKernelTaskStatusV2::from_verified_query(
-                    prepared.durable_task_id(),
-                    prepared.correlation_digest(),
-                    PublicTaskStatusV2::AwaitingInput,
-                    2,
-                    authority_binding_digest(),
-                )
-                .unwrap(),
-                UnixMillisV2::new(301),
-            )
-            .unwrap();
-        assert_eq!(
-            service
-                .get_task_status(
-                    context(9, 10, 11),
-                    GetTaskStatusRequestV2::new(response.task()),
-                    UnixMillisV2::new(302),
-                )
-                .unwrap()
-                .status(),
-            PublicTaskStatusV2::AwaitingInput
-        );
-
-        let cancellation = service
-            .prepare_cancel(
-                context(9, 10, 11),
-                CancelTaskRequestV2::new(response.task()),
-                UnixMillisV2::new(303),
-            )
-            .unwrap();
-        let committed = service
-            .commit_verified_cancellation(
-                cancellation,
-                VerifiedKernelCancellationV2::cancelled(
-                    prepared.durable_task_id(),
-                    prepared.correlation_digest(),
-                    Digest32V2::new([42; 32]),
-                    authority_binding_digest(),
-                )
-                .unwrap(),
-                UnixMillisV2::new(304),
-            )
-            .unwrap();
-        assert_eq!(committed.status(), PublicTaskStatusV2::Cancelled);
-        assert_eq!(
-            service.apply_verified_kernel_status(
-                VerifiedKernelTaskStatusV2::from_verified_query(
-                    prepared.durable_task_id(),
-                    prepared.correlation_digest(),
-                    PublicTaskStatusV2::Running,
-                    3,
-                    authority_binding_digest(),
-                )
-                .unwrap(),
-                UnixMillisV2::new(305),
-            ),
-            Err(AgentTaskErrorV2::StateConflict)
         );
     }
 

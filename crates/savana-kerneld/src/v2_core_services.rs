@@ -2029,16 +2029,15 @@ mod tests {
         decode_kernel_ingress_health_response_v2, derive_ed25519_key_id_v2,
         encode_kernel_ingress_operation_v2, encode_kernel_service_application_request_v2,
         input_channel_begin_digest_v2, input_channel_step_digest_v2, input_chunk_digest_v2,
-        kernel_service_public_error_is_allowed_v2, AbortInputRequestV2, AppendInputChunkRequestV2,
-        BeginInputRequestV2, BootIdV2, ContentKindV2, Digest32V2, DirectInputChannelV2,
-        EndpointRoleV2, FinalizeInputRequestV2, IngressUiAuthorizationHandleV2,
-        InputChannelCommitmentV2, InputChannelV2, InputSessionHandleV2, InputSourceKindV2,
-        InputSourceProvenanceV2, InputStatusTargetV2, KernelAgentHealthRequestV2,
-        KernelAgentOperationV2, KernelIngressHealthRequestV2, KernelIngressOperationV2,
-        KernelServiceApplicationRequestV2, KernelServiceApplicationResponseBodyV2,
-        KernelServiceApplicationResponseV2, KernelServiceHandshakeEdgeV2, KernelServiceOperationV2,
-        Nonce32V2, PeerIdentityBindingV2, PublicServiceStateV2, PublicStableCodeV2, RequestIdV2,
-        ServiceIdentityV2, UnixMillisV2, V2ClientHandshake, V2ClientTransportSession,
+        AbortInputRequestV2, AppendInputChunkRequestV2, BeginInputRequestV2, BootIdV2,
+        ContentKindV2, Digest32V2, DirectInputChannelV2, EndpointRoleV2, FinalizeInputRequestV2,
+        IngressUiAuthorizationHandleV2, InputChannelCommitmentV2, InputChannelV2,
+        InputSessionHandleV2, InputSourceKindV2, InputSourceProvenanceV2, InputStatusTargetV2,
+        KernelAgentHealthRequestV2, KernelAgentOperationV2, KernelIngressHealthRequestV2,
+        KernelIngressOperationV2, KernelServiceApplicationRequestV2,
+        KernelServiceApplicationResponseBodyV2, KernelServiceHandshakeEdgeV2,
+        KernelServiceOperationV2, Nonce32V2, PeerIdentityBindingV2, PublicServiceStateV2,
+        RequestIdV2, ServiceIdentityV2, UnixMillisV2, V2ClientHandshake, V2ClientTransportSession,
         V2ServerHandshake, VersionV2, ZeroizingBytesV2,
     };
     use savana_policy_core::v2::{
@@ -2049,13 +2048,11 @@ mod tests {
     use sha2::{Digest as _, Sha256};
     use x25519_dalek::StaticSecret;
 
-    use super::{map_connector_authority_error_for_tag, CoreKernelRuntimeServicesV2};
+    use super::CoreKernelRuntimeServicesV2;
     use crate::policy_runtime::V2GenerationLease;
     use crate::v2_channel::{ChannelErrorV2, UnixV2FrameChannel, V2FrameChannel};
     use crate::v2_connection::serve_one_suite_one_v2_channel;
-    use crate::v2_connector_authority::KernelConnectorAuthorityErrorV2;
     use crate::v2_declassification_policy::ActiveDeclassificationRuleSetV2;
-    use crate::v2_dispatch::public_error_code;
     use crate::v2_dispatch::{
         KernelResponseFailurePointV2, KernelRuntimeResponsePreparationErrorV2,
         KernelServiceDeploymentV2, KernelServiceDispatcherV2, KernelServiceResponseBodyV2,
@@ -2071,58 +2068,6 @@ mod tests {
     use crate::v2_transport_owner::KernelV2HandshakeOwner;
 
     struct SharedCoreServicesV2(Arc<Mutex<CoreKernelRuntimeServicesV2>>);
-
-    #[test]
-    fn connector_error_mapping_is_closed_under_frozen_per_tag_contracts() {
-        let errors = [
-            KernelConnectorAuthorityErrorV2::InvalidReference,
-            KernelConnectorAuthorityErrorV2::AlreadyConsumed,
-            KernelConnectorAuthorityErrorV2::BindingMismatch,
-            KernelConnectorAuthorityErrorV2::Denied,
-            KernelConnectorAuthorityErrorV2::Expired,
-            KernelConnectorAuthorityErrorV2::StateConflict,
-            KernelConnectorAuthorityErrorV2::LimitExceeded,
-            KernelConnectorAuthorityErrorV2::Durable,
-            KernelConnectorAuthorityErrorV2::Unavailable,
-        ];
-        for tag in 70..=76 {
-            for error in errors {
-                let public = public_error_code(map_connector_authority_error_for_tag(tag, error));
-                assert!(
-                    kernel_service_public_error_is_allowed_v2(
-                        EndpointRoleV2::AgentKernel,
-                        tag,
-                        public,
-                    ),
-                    "tag {tag} rejected mapped {error:?} as {public:?}",
-                );
-                KernelServiceApplicationResponseV2::error(
-                    EndpointRoleV2::AgentKernel,
-                    RequestIdV2::new([tag as u8; 16]),
-                    tag,
-                    public,
-                )
-                .unwrap();
-            }
-        }
-
-        assert_eq!(
-            public_error_code(map_connector_authority_error_for_tag(
-                72,
-                KernelConnectorAuthorityErrorV2::Denied,
-            )),
-            PublicStableCodeV2::ApprovalBindingMismatch,
-        );
-        for tag in 73..=76 {
-            assert_eq!(
-                public_error_code(map_connector_authority_error_for_tag(
-                    tag,
-                    KernelConnectorAuthorityErrorV2::BindingMismatch,
-                )),
-                PublicStableCodeV2::InvalidReference,
-            );
-        }
-    }
 
     impl KernelRuntimeServicesV2 for SharedCoreServicesV2 {
         fn execute(

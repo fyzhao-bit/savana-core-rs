@@ -454,11 +454,7 @@ impl AgentUiAuthenticationTransferCapabilityV2 {
     }
 }
 
-impl ApprovalDisplayAuthenticationTransferCapabilityV2 {
-    pub(crate) const fn transfer_bytes(&self) -> &[u8; 32] {
-        &self.0
-    }
-}
+impl ApprovalDisplayAuthenticationTransferCapabilityV2 {}
 
 #[cfg(test)]
 mod tests {

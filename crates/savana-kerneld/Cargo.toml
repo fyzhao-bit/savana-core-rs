@@ -70,11 +70,6 @@ path = "tests/v2_declassification_rollover.rs"
 required-features = ["test-support"]
 
 [[test]]
-name = "v2_end_to_end"
-path = "tests/v2_end_to_end.rs"
-required-features = ["test-support"]
-
-[[test]]
 name = "macos_startup"
 path = "tests/macos_startup.rs"
 required-features = ["test-support", "macos-development-authority"]

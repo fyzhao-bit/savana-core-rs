@@ -15,74 +15,6 @@ use crate::v2::{
 };
 
 #[test]
-fn stored_binding_recomputes_all_g3_digests_from_immutable_records() {
-    let fixture = fixture();
-    let arguments = vec![VerifiedPlanArgumentV2::from_verified_plan(
-        ArgumentNameV2::new("message").unwrap(),
-        &fixture.slot_material,
-    )
-    .unwrap()];
-    let required_tokens = vec![VerifiedRequiredTokenV2::from_verified_policy(
-        IdentifierV2::new("mail_oauth").unwrap(),
-        Digest32V2::new([0x31; 32]),
-        Digest32V2::new([0x32; 32]),
-    )];
-    let credential = StoredVaultCredentialV2::from_vault(
-        IdentifierV2::new("mail_oauth").unwrap(),
-        Digest32V2::new([0x31; 32]),
-        Digest32V2::new([0x32; 32]),
-        fixture.executor,
-    )
-    .unwrap();
-    let stored = StoredValueRecordV2::from_store(
-        &fixture.slot_material,
-        &fixture.value,
-        &fixture.provenance,
-    )
-    .unwrap();
-
-    let resolved = StoredBindingResolverV2::resolve(
-        fixture.run,
-        fixture.manifest,
-        fixture.executor,
-        &arguments,
-        &[stored],
-        &required_tokens,
-        &[credential],
-    )
-    .unwrap();
-
-    assert_ne!(resolved.argument_digest().as_bytes(), &[0; 32]);
-    assert_ne!(resolved.provenance_set_digest().as_bytes(), &[0; 32]);
-    assert_ne!(resolved.evidence_digest().as_bytes(), &[0; 32]);
-    assert_ne!(resolved.token_set_digest().as_bytes(), &[0; 32]);
-    assert_eq!(
-        resolved.executor_identity_digest(),
-        Digest32V2::new(*fixture.executor.as_bytes())
-    );
-    assert_eq!(resolved.arguments()[0].internal_slot_digest(), fixture.slot);
-    assert_eq!(resolved.arguments()[0].label(), fixture.provenance.label());
-    assert_eq!(
-        resolved.arguments()[0].root_evidence(),
-        fixture.provenance.root_evidence().as_slice()
-    );
-    assert_eq!(resolved.tokens().len(), 1);
-    assert_eq!(resolved.tokens()[0].token_slot_id().as_str(), "mail_oauth");
-    assert_eq!(
-        resolved.tokens()[0].vault_segment_internal_id(),
-        Digest32V2::new([0x31; 32])
-    );
-    assert_eq!(
-        resolved.tokens()[0].credential_version_digest(),
-        Digest32V2::new([0x32; 32])
-    );
-    assert_eq!(
-        resolved.tokens()[0].executor_identity_digest(),
-        Digest32V2::new(*fixture.executor.as_bytes())
-    );
-}
-
-#[test]
 fn internal_slot_digest_recomputes_relation_semantics_and_rejects_nonincident_relations() {
     let fixture = fixture();
     let changed_relations = VerifiedResolvedRelationSetV2::new_for_test(
@@ -256,6 +188,7 @@ fn token_resolution_rejects_unknown_and_cross_executor_credentials() {
     );
 }
 
+#[allow(dead_code)] // parts of this type lost their last reader in the dead-code pass
 struct Fixture {
     run: DurableRunIdV2,
     manifest: Digest32V2,

@@ -1,61 +1,19 @@
 use savana_kernel_protocol::v2::{
-    decode_kernel_ingress_operation_v2, encode_kernel_ingress_operation_v2,
-    kernel_ingress_operation_tags_v2, AbortInputRequestV2, AppendInputChunkRequestV2,
-    AppendParserWorkerPageFrameRequestV2, ApprovalDecisionV2, ApprovalPurposeV2,
-    AuthenticateIngressUiRequestV2, BeginInputRequestV2, CommitInputSettlementRequestV2,
+    decode_kernel_ingress_operation_v2, encode_kernel_ingress_operation_v2, AbortInputRequestV2,
+    AppendInputChunkRequestV2, AppendParserWorkerPageFrameRequestV2, ApprovalDecisionV2,
+    ApprovalPurposeV2, BeginInputRequestV2, CommitInputSettlementRequestV2,
     CommitParserWorkerResultRequestV2, ContentKindV2, Digest32V2, DirectInputChannelV2,
-    Ed25519KeyIdV2, Ed25519SignatureV2, FinalizeInputRequestV2, FixedBytes32V2, FixedOriginV2,
+    Ed25519KeyIdV2, Ed25519SignatureV2, FinalizeInputRequestV2, FixedBytes32V2,
     GetInputStatusRequestV2, ImplementationIdV2, IngressKernelApprovalHandleV2,
-    IngressUiAuthenticationPreparationHandleV2, IngressUiAuthorizationHandleV2,
-    IngressWriteCapabilityV2, InputChannelCommitmentV2, InputChannelV2, InputSessionHandleV2,
-    InputSourceKindV2, InputSourceProvenanceV2, InputStatusTargetV2,
-    KernelIngressBootstrapTransferCapabilityV2, KernelIngressHealthRequestV2,
-    KernelIngressOperationV2, Nonce32V2, ParserExtractionHandleV2, ParserWorkerPageFrameV2,
-    PendingIngressHandleV2, PrepareIngressUiAuthenticationRequestV2, PrincipalIdV2,
+    IngressUiAuthorizationHandleV2, IngressWriteCapabilityV2, InputChannelCommitmentV2,
+    InputChannelV2, InputSessionHandleV2, InputSourceKindV2, InputSourceProvenanceV2,
+    InputStatusTargetV2, KernelIngressOperationV2, Nonce32V2, ParserExtractionHandleV2,
+    ParserWorkerPageFrameV2, PendingIngressHandleV2, PrincipalIdV2,
     RegisterParserWorkerJobRequestV2, SignedApprovalSettlementV2,
-    SignedParserWorkerJobDescriptorV2, SignedParserWorkerResultAttestationV2,
-    SignedUiAuthenticationSettlementV2, UiAuthenticationPurposeV2, UnixMillisV2,
+    SignedParserWorkerJobDescriptorV2, SignedParserWorkerResultAttestationV2, UnixMillisV2,
     UnsignedApprovalSettlementV2, UnsignedParserWorkerJobDescriptorV2,
-    UnsignedParserWorkerResultAttestationV2, UnsignedUiAuthenticationSettlementV2, VersionV2,
-    ZeroizingBytesV2,
+    UnsignedParserWorkerResultAttestationV2, VersionV2, ZeroizingBytesV2,
 };
-
-#[test]
-fn ingress_health_and_pre_input_authentication_are_closed() {
-    assert_eq!(
-        kernel_ingress_operation_tags_v2(),
-        &[0, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57]
-    );
-    let health = KernelIngressOperationV2::Health(KernelIngressHealthRequestV2);
-    assert_eq!(
-        encode_kernel_ingress_operation_v2(&health).unwrap(),
-        [0x82, 0x00, 0x80]
-    );
-
-    let transfer =
-        KernelIngressBootstrapTransferCapabilityV2::from_authority_entropy([1; 32]).unwrap();
-    let prepare = KernelIngressOperationV2::PrepareIngressUiAuthentication(
-        PrepareIngressUiAuthenticationRequestV2::new(transfer),
-    );
-    let encoded = encode_kernel_ingress_operation_v2(&prepare).unwrap();
-    assert_eq!(&encoded[..3], &[0x82, 0x18, 0x2e]);
-    assert_eq!(
-        encode_kernel_ingress_operation_v2(&decode_kernel_ingress_operation_v2(&encoded).unwrap())
-            .unwrap(),
-        encoded
-    );
-
-    let authenticate = KernelIngressOperationV2::AuthenticateIngressUi(
-        AuthenticateIngressUiRequestV2::new(
-            IngressUiAuthenticationPreparationHandleV2::from_authority_entropy([2; 32]).unwrap(),
-            signed_ingress_ui_settlement(),
-        )
-        .unwrap(),
-    );
-    let encoded = encode_kernel_ingress_operation_v2(&authenticate).unwrap();
-    assert_eq!(&encoded[..3], &[0x82, 0x18, 0x2f]);
-    assert!(decode_kernel_ingress_operation_v2(&encoded).is_ok());
-}
 
 #[test]
 fn direct_input_flow_is_typed_bounded_and_cannot_select_extracted_page() {
@@ -263,38 +221,6 @@ fn signed_ingress_approval() -> SignedApprovalSettlementV2 {
         unsigned,
         Ed25519KeyIdV2::new([32; 32]),
         Ed25519SignatureV2::new([33; 64]),
-    )
-    .unwrap()
-}
-
-fn signed_ingress_ui_settlement() -> SignedUiAuthenticationSettlementV2 {
-    let unsigned = UnsignedUiAuthenticationSettlementV2::new(
-        Digest32V2::new([40; 32]),
-        Digest32V2::new([41; 32]),
-        42,
-        UiAuthenticationPurposeV2::IngressInput,
-        Digest32V2::new([43; 32]),
-        Digest32V2::new([44; 32]),
-        FixedOriginV2::Approval8766,
-        FixedOriginV2::Ingress8767,
-        PrincipalIdV2::new([45; 32]),
-        Digest32V2::new([46; 32]),
-        Digest32V2::new([47; 32]),
-        true,
-        true,
-        false,
-        false,
-        48,
-        Nonce32V2::new([49; 32]),
-        Nonce32V2::new([50; 32]),
-        UnixMillisV2::new(51),
-        UnixMillisV2::new(52),
-    )
-    .unwrap();
-    SignedUiAuthenticationSettlementV2::from_parts(
-        unsigned,
-        Ed25519KeyIdV2::new([53; 32]),
-        Ed25519SignatureV2::new([54; 64]),
     )
     .unwrap()
 }

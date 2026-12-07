@@ -4,10 +4,9 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 
 use super::{
     cbor::V2DecodeContext, AgentMaskedDocumentRefV2, AgentTabSessionCapabilityV2,
-    AgentUiAuthenticationTransferCapabilityV2, ApprovalDisplayAuthenticationTransferCapabilityV2,
-    BootstrapKindV2, FixedOriginV2, IngressTabSessionCapabilityV2,
-    IngressUiAuthenticationTransferCapabilityV2, JarvisBootstrapSelectorV2,
-    KernelIngressBootstrapTransferCapabilityV2, Nonce32V2,
+    AgentUiAuthenticationTransferCapabilityV2, BootstrapKindV2, FixedOriginV2,
+    IngressTabSessionCapabilityV2, IngressUiAuthenticationTransferCapabilityV2,
+    JarvisBootstrapSelectorV2, KernelIngressBootstrapTransferCapabilityV2, Nonce32V2,
 };
 
 const MAX_HTTP_HEADER_BYTES_V2: usize = 32 * 1024;
@@ -199,16 +198,6 @@ pub fn render_agent_ui_authentication_form_v2(
 ) -> Vec<u8> {
     render_transfer_form(
         "Authenticate agent content",
-        "http://localhost:8766/v2/ui-auth/accept",
-        transfer.transfer_bytes(),
-    )
-}
-
-pub fn render_approval_display_authentication_form_v2(
-    transfer: ApprovalDisplayAuthenticationTransferCapabilityV2,
-) -> Vec<u8> {
-    render_transfer_form(
-        "Savana approval",
         "http://localhost:8766/v2/ui-auth/accept",
         transfer.transfer_bytes(),
     )

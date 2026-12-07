@@ -272,15 +272,6 @@ impl DurableExecdServiceV2 {
         self.service.completion(nonce)
     }
 
-    #[cfg(test)]
-    pub fn accept_signed_dispatch(
-        &mut self,
-        canonical_envelope: &[u8],
-        now: UnixMillisV2,
-    ) -> Result<ExecdQueryV2, ExecdErrorV2> {
-        self.mutate(|service| service.accept_signed_dispatch(canonical_envelope, now))
-    }
-
     pub(crate) fn classify_signed_dispatch(
         &self,
         canonical_envelope: &[u8],
@@ -853,12 +844,6 @@ fn validate_entry(
 #[cfg(test)]
 thread_local! {
     static FULL_ENTRY_VALIDATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
-
-/// Entries whose envelope and receipt signatures were verified on this thread.
-#[cfg(test)]
-pub(super) fn full_entry_validations_for_test() -> usize {
-    FULL_ENTRY_VALIDATIONS.with(std::cell::Cell::get)
 }
 
 fn same_deployment(left: &VerifiedExecdDeploymentV2, right: &VerifiedExecdDeploymentV2) -> bool {

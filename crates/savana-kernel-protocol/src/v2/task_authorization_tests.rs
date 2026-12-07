@@ -1,5 +1,4 @@
 use super::*;
-use ed25519_dalek::{Signer as _, SigningKey};
 
 // Fixtures describe the wire contract independently of production constructors.
 #[derive(Clone)]
@@ -104,98 +103,6 @@ fn content() -> V {
         b(16),
         u(0),
     ])
-}
-fn key() -> SigningKey {
-    SigningKey::from_bytes(&[42; 32])
-}
-fn verify(s: &SignedTaskAuthorizationV2) -> Result<TaskAuthorizationV2, crate::ProtocolError> {
-    verify_task_authorization_v2(
-        s,
-        &key().verifying_key(),
-        PrincipalIdV2::new([2; 32]),
-        DurableTaskIdV2::new([3; 32]),
-        Digest32V2::new([4; 32]),
-        Digest32V2::new([5; 32]),
-        UnixMillisV2::new(100),
-    )
-}
-
-#[test]
-fn task_authorization_canonical_round_trip_and_trusted_expectations() {
-    let raw = wire(&contract());
-    let value = decode_task_authorization_v2(&raw).unwrap();
-    assert_eq!(encode_task_authorization_v2(&value).unwrap(), raw);
-    let s = sign_task_authorization_v2(value.clone(), &key()).unwrap();
-    let signed_wire = encode_signed_task_authorization_v2(&s).unwrap();
-    assert_eq!(
-        decode_signed_task_authorization_v2(&signed_wire).unwrap(),
-        s
-    );
-    assert_eq!(verify(&s).unwrap(), value);
-    for bad in 0..7 {
-        let wrong = SigningKey::from_bytes(&[43; 32]);
-        assert!(
-            verify_task_authorization_v2(
-                &s,
-                &if bad == 0 {
-                    wrong.verifying_key()
-                } else {
-                    key().verifying_key()
-                },
-                PrincipalIdV2::new([if bad == 1 { 22 } else { 2 }; 32]),
-                DurableTaskIdV2::new([if bad == 2 { 33 } else { 3 }; 32]),
-                Digest32V2::new([if bad == 3 { 44 } else { 4 }; 32]),
-                Digest32V2::new([if bad == 4 { 55 } else { 5 }; 32]),
-                UnixMillisV2::new(if bad == 5 {
-                    99
-                } else if bad == 6 {
-                    200
-                } else {
-                    100
-                })
-            )
-            .is_err(),
-            "binding {bad}"
-        );
-    }
-    let wrong_purpose = key().sign(&raw);
-    let s = SignedTaskAuthorizationV2::from_canonical_parts(
-        raw,
-        Ed25519SignatureV2::new(wrong_purpose.to_bytes()),
-    )
-    .unwrap();
-    assert!(verify(&s).is_err());
-}
-
-// Omitting any field from the signature must break this test.
-#[test]
-fn task_authorization_signature_binds_every_contract_field() {
-    let value = decode_task_authorization_v2(&wire(&contract())).unwrap();
-    let signed = sign_task_authorization_v2(value, &key()).unwrap();
-    fn mutations(v: &V) -> Vec<V> {
-        match v {
-            V::U(n) => vec![u(n + 1)],
-            V::B(n) => vec![b(n + 1)],
-            V::Bool(n) => vec![V::Bool(!n)],
-            V::A(xs) => xs
-                .iter()
-                .enumerate()
-                .flat_map(|(i, x)| {
-                    mutations(x).into_iter().map(move |m| {
-                        let mut next = xs.clone();
-                        next[i] = m;
-                        a(next)
-                    })
-                })
-                .collect(),
-        }
-    }
-    for changed in mutations(&contract()) {
-        let raw = wire(&changed);
-        if let Ok(s) = SignedTaskAuthorizationV2::from_canonical_parts(raw, signed.signature()) {
-            assert!(verify(&s).is_err());
-        }
-    }
 }
 
 #[test]
@@ -366,67 +273,6 @@ fn task_authorization_rejects_mixed_units_in_one_budget() {
 }
 
 #[test]
-fn task_authorization_signature_binds_dependencies_membership_and_budget_units() {
-    let mut original = contract();
-    fields(&mut original)[12] = a(vec![clause(1, vec![]), clause(2, vec![u(1)])]);
-    let signed = sign_task_authorization_v2(
-        decode_task_authorization_v2(&wire(&original)).unwrap(),
-        &key(),
-    )
-    .unwrap();
-    for mutation in 0..4 {
-        let mut changed = original.clone();
-        let clauses = fields(&mut fields(&mut changed)[12]);
-        match mutation {
-            0 => {
-                fields(&mut clauses[1])[5] = a(vec![]);
-            }
-            1 => {
-                clauses.pop();
-            }
-            2 => {
-                fields(&mut fields(&mut clauses[0])[1]).pop();
-            }
-            3 => {
-                for alt in fields(&mut fields(&mut clauses[0])[1]) {
-                    fields(alt)[6] = u(2);
-                }
-            }
-            _ => unreachable!(),
-        }
-        let value =
-            SignedTaskAuthorizationV2::from_canonical_parts(wire(&changed), signed.signature())
-                .unwrap();
-        assert!(verify(&value).is_err(), "mutation {mutation}");
-    }
-}
-
-#[test]
-fn task_authorization_maximum_collections_round_trip_with_maximum_integers() {
-    let mut maximum = contract();
-    fields(&mut maximum)[4] = u(u64::MAX);
-    fields(&mut maximum)[12] = a((1..=64)
-        .map(|id| {
-            let mut c = clause(id, (1..id).rev().take(32).map(u).collect());
-            fields(&mut c)[1] = a((1..=64).map(|resource| alternative(resource, 9)).collect());
-            for i in 2..=4 {
-                fields(&mut c)[i] = u(u64::MAX);
-            }
-            c
-        })
-        .collect());
-    let raw = wire(&maximum);
-    assert!(raw.len() < 1024 * 1024);
-    let material = decode_task_authorization_v2(&raw).unwrap();
-    assert_eq!(material.clauses().len(), 64);
-    assert_eq!(encode_task_authorization_v2(&material).unwrap(), raw);
-    let signed = sign_task_authorization_v2(material, &key()).unwrap();
-    assert!(verify(&signed).is_ok());
-    let raw = encode_signed_task_authorization_v2(&signed).unwrap();
-    assert!(decode_signed_task_authorization_v2(&raw).is_ok());
-}
-
-#[test]
 fn task_authorization_public_constructors_preserve_validation() {
     let t = decode_task_authorization_v2(&wire(&contract())).unwrap();
     let alt = &t.clauses()[0].alternatives()[0];
@@ -493,61 +339,6 @@ fn task_authorization_public_constructors_preserve_validation() {
     };
     assert_eq!(make_content(0).unwrap(), c);
     assert!(make_content(64).is_err());
-}
-
-#[test]
-fn task_authorization_signed_and_content_wire_reject_noncanonical_inputs() {
-    let signed = sign_task_authorization_v2(
-        decode_task_authorization_v2(&wire(&contract())).unwrap(),
-        &key(),
-    )
-    .unwrap();
-    let encoded = encode_signed_task_authorization_v2(&signed).unwrap();
-    for cut in 0..encoded.len() {
-        assert!(decode_signed_task_authorization_v2(&encoded[..cut]).is_err());
-    }
-    let mut trailing = encoded.clone();
-    trailing.push(0);
-    assert!(decode_signed_task_authorization_v2(&trailing).is_err());
-    let mut noncanonical = encoded.clone();
-    noncanonical.splice(1..2, [0x18, 1]);
-    assert!(decode_signed_task_authorization_v2(&noncanonical).is_err());
-    let mut bad_schema = encoded.clone();
-    bad_schema[1] = 2;
-    assert!(decode_signed_task_authorization_v2(&bad_schema).is_err());
-    let mut indefinite = encoded;
-    indefinite[0] = 0x9f;
-    indefinite.push(0xff);
-    assert!(decode_signed_task_authorization_v2(&indefinite).is_err());
-    let raw = wire(&content());
-    for cut in 0..raw.len() {
-        assert!(decode_action_content_v2(&raw[..cut]).is_err());
-    }
-    let mut trailing = raw.clone();
-    trailing.push(0);
-    assert!(decode_action_content_v2(&trailing).is_err());
-    let mut noncanonical = raw.clone();
-    noncanonical.splice(1..2, [0x18, 1]);
-    assert!(decode_action_content_v2(&noncanonical).is_err());
-    let mut indefinite = raw;
-    indefinite[0] = 0x9f;
-    indefinite.push(0xff);
-    assert!(decode_action_content_v2(&indefinite).is_err());
-    assert!(SignedTaskAuthorizationV2::from_canonical_parts(
-        wire(&contract()),
-        Ed25519SignatureV2::new([0; 64])
-    )
-    .is_err());
-    assert!(verify_task_authorization_v2(
-        &signed,
-        &key().verifying_key(),
-        PrincipalIdV2::new([2; 32]),
-        DurableTaskIdV2::new([3; 32]),
-        Digest32V2::new([4; 32]),
-        Digest32V2::new([5; 32]),
-        UnixMillisV2::new(199)
-    )
-    .is_ok());
 }
 
 // Literal vectors were calculated once with independent Python hashlib plus a

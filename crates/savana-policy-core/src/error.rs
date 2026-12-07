@@ -11,10 +11,6 @@ impl PolicyError {
         Self { code }
     }
 
-    pub const fn code(self) -> StableCode {
-        self.code
-    }
-
     pub(crate) fn io<T>(_error: T) -> Self {
         Self::stable(StableCode::ProtocolIo)
     }

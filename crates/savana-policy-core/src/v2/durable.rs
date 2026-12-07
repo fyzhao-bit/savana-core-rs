@@ -65,8 +65,6 @@ use super::{
     VerifiedG5EvaluationInputV2, VerifiedInternalValidatorRegistryV2, VerifiedProjectionOutputsV2,
     VerifiedQuotaLimitV2, VerifiedStoredBindingsV2,
 };
-#[cfg(test)]
-use super::{DispatchQuotaMutationKindV2, DispatchQuotaMutationV2};
 use super::{
     TaskAuthorizationStateV2, TaskDispatchAuthorizationV2, TaskDispatchBindingV2,
     VerifiedTaskAuthorizationV2, VerifiedTaskOutcomeV2,
@@ -1434,50 +1432,6 @@ impl DurableG4StateV2 {
         self.create_or_replay_intent(proposal, material)
     }
 
-    #[cfg(test)]
-    pub(crate) fn reserve_quota(
-        &mut self,
-        verified_limit: VerifiedQuotaLimitV2,
-        durable_run_id: DurableRunIdV2,
-        subject: DispatchQuotaSubjectV2,
-        dispatch_subject_digest: Digest32V2,
-        execution_nonce: Nonce32V2,
-    ) -> Result<DispatchQuotaMutationV2, G4Error> {
-        self.ensure_usable()?;
-        let mut next = self.snapshot.clone();
-        let mutation = next.quota.reserve_or_replay(
-            verified_limit,
-            durable_run_id,
-            subject,
-            dispatch_subject_digest,
-            execution_nonce,
-        )?;
-        if mutation.kind() == DispatchQuotaMutationKindV2::Applied {
-            self.commit(next)?;
-        }
-        Ok(mutation)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn transition_quota(
-        &mut self,
-        execution_nonce: Nonce32V2,
-        dispatch_subject_digest: Digest32V2,
-        disposition: AuthenticatedEffectDispositionV2,
-    ) -> Result<DispatchQuotaMutationV2, G4Error> {
-        self.ensure_usable()?;
-        let mut next = self.snapshot.clone();
-        let mutation = next.quota.transition_or_replay(
-            execution_nonce,
-            dispatch_subject_digest,
-            disposition,
-        )?;
-        if mutation.kind() == DispatchQuotaMutationKindV2::Applied {
-            self.commit(next)?;
-        }
-        Ok(mutation)
-    }
-
     pub fn quota_counter(
         &self,
         durable_run_id: DurableRunIdV2,
@@ -2454,18 +2408,6 @@ impl DurableG4StateV2 {
         )?;
         self.commit(next)?;
         Ok(state)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn advance_intent_for_test(
-        &mut self,
-        action_intent_id: ActionIntentIdV2,
-        state: ActionIntentStateV2,
-    ) -> Result<(), G4Error> {
-        self.ensure_usable()?;
-        let mut next = self.snapshot.clone();
-        next.intents.advance_for_test(action_intent_id, state)?;
-        self.commit(next)
     }
 
     fn ensure_usable(&self) -> Result<(), G4Error> {

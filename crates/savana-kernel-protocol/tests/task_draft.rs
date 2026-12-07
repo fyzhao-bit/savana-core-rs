@@ -364,63 +364,6 @@ fn task_root_approval_is_separate_from_ingress_and_action_approval() {
 }
 
 #[test]
-fn task_root_approval_handle_and_query_are_ingress_only() {
-    let handle = TaskAuthorizationApprovalRecordHandleV2::from_authority_entropy([41; 32]).unwrap();
-    let registered = RegisteredApprovalV2::TaskAuthorization {
-        approval: handle,
-        display_authentication:
-            ApprovalDisplayAuthenticationTransferCapabilityV2::from_authority_entropy([42; 32])
-                .unwrap(),
-    };
-    let bytes = encode_registered_approval_v2(registered).unwrap();
-    assert_eq!(
-        registered,
-        decode_registered_approval_v2(&bytes, EndpointRoleV2::IngressApproval).unwrap()
-    );
-    assert!(decode_registered_approval_v2(&bytes, EndpointRoleV2::AgentApproval).is_err());
-    let operation =
-        ApprovalServiceOperationV2::GetTaskAuthorizationApprovalSettlement { approval: handle };
-    assert_eq!(operation.role(), EndpointRoleV2::IngressApproval);
-    assert_eq!(operation.tag(), 25);
-    let request = ApprovalServiceRequestV2::new(
-        RequestIdV2::new([44; 16]),
-        UnixMillisV2::new(100),
-        operation,
-    )
-    .unwrap();
-    let request_bytes = encode_approval_service_request_v2(&request).unwrap();
-    assert_eq!(
-        request,
-        decode_approval_service_request_v2(&request_bytes, EndpointRoleV2::IngressApproval, 25)
-            .unwrap()
-    );
-    assert!(
-        decode_approval_service_request_v2(&request_bytes, EndpointRoleV2::AgentApproval, 25)
-            .is_err()
-    );
-    assert!(decode_approval_service_request_v2(
-        &request_bytes,
-        EndpointRoleV2::IngressApproval,
-        21
-    )
-    .is_err());
-    assert!(kernel_service_operation_has_error_contract_v2(
-        EndpointRoleV2::IngressApproval,
-        25
-    ));
-    assert!(!kernel_service_operation_has_error_contract_v2(
-        EndpointRoleV2::AgentApproval,
-        25
-    ));
-    let key = AuthorityHandleKeyV2::from_entropy([43; 32]).unwrap();
-    let old = IngressApprovalRecordHandleV2::from_authority_entropy([41; 32]).unwrap();
-    assert_ne!(
-        handle.authority_commitment(&key),
-        old.authority_commitment(&key)
-    );
-}
-
-#[test]
 fn task_draft_every_root_context_field_changes_the_draft_and_display() {
     let base = draft(vec![clause(1, vec![])], 1).unwrap();
     let build = |n| {

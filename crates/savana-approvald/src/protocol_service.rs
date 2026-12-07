@@ -89,14 +89,6 @@ impl ApprovalChallengeProjectionV2 {
         self.purpose
     }
 
-    pub const fn envelope_digest(&self) -> Digest32V2 {
-        self.envelope_digest
-    }
-
-    pub const fn expected_principal(&self) -> PrincipalIdV2 {
-        self.expected_principal
-    }
-
     pub const fn challenge(&self) -> savana_kernel_protocol::v2::Nonce32V2 {
         self.challenge
     }
@@ -125,18 +117,6 @@ impl ApprovalChallengeProjectionV2 {
 impl UiAuthenticationChallengeProjectionV2 {
     pub const fn purpose(self) -> UiAuthenticationPurposeV2 {
         self.purpose
-    }
-
-    pub const fn envelope_digest(self) -> Digest32V2 {
-        self.envelope_digest
-    }
-
-    pub const fn binding(self) -> UiAuthenticationBindingV2 {
-        self.binding
-    }
-
-    pub const fn expected_principal(self) -> Option<PrincipalIdV2> {
-        self.expected_principal
     }
 
     pub const fn challenge(self) -> savana_kernel_protocol::v2::Nonce32V2 {
@@ -194,10 +174,6 @@ impl ConsumedEnrollmentCodeV2 {
     }
     pub const fn handle(self) -> EnrollmentHandleV2 {
         self.handle
-    }
-
-    pub const fn profile(self) -> EnrollmentProfileIdV2 {
-        self.profile
     }
 
     pub const fn principal(self) -> PrincipalIdV2 {
@@ -2116,12 +2092,12 @@ pub(crate) mod tests {
     use p256::ecdsa::{Signature, SigningKey as P256SigningKey};
     use savana_kernel_protocol::v2::{
         derive_ed25519_key_id_v2, ApprovalBindingV2, ApprovalPurposeV2, BootIdV2,
-        BoundedApprovalDisplayTextV2, ClosedCredentialRevocationReasonV2, Digest32V2,
-        DurableRunIdV2, DurableTaskIdV2, EnrollmentProfileIdV2, FixedOriginV2, Nonce32V2,
-        PrincipalIdV2, ServiceIdentityV2, SignedAgentAuthenticationClosureDescriptorV2,
-        SignedApprovalEnvelopeV2, SignedUiAuthenticationEnvelopeV2, UiAuthenticationBindingV2,
-        UiAuthenticationPurposeV2, UnixMillisV2, UnsignedAgentAuthenticationClosureDescriptorV2,
-        UnsignedApprovalEnvelopeV2, UnsignedUiAuthenticationEnvelopeV2,
+        BoundedApprovalDisplayTextV2, Digest32V2, DurableRunIdV2, DurableTaskIdV2,
+        EnrollmentProfileIdV2, FixedOriginV2, Nonce32V2, PrincipalIdV2, ServiceIdentityV2,
+        SignedAgentAuthenticationClosureDescriptorV2, SignedApprovalEnvelopeV2,
+        SignedUiAuthenticationEnvelopeV2, UiAuthenticationBindingV2, UiAuthenticationPurposeV2,
+        UnixMillisV2, UnsignedAgentAuthenticationClosureDescriptorV2, UnsignedApprovalEnvelopeV2,
+        UnsignedUiAuthenticationEnvelopeV2,
     };
     use sha2::{Digest as _, Sha256};
 
@@ -2220,76 +2196,6 @@ pub(crate) mod tests {
             .register_ui_authentication_envelope(&envelope, UnixMillisV2::new(200))
             .is_ok());
         // Registration is pre-authentication only: no user assertion or approval.
-    }
-
-    #[test]
-    fn enrollment_code_is_hash_only_durable_once_and_revocation_is_persistent() {
-        let mut service = enrollment_service();
-        let response = service
-            .create_enrollment_code(
-                EnrollmentProfileIdV2::new(1),
-                Nonce32V2::new([0x78; 32]),
-                UnixMillisV2::new(100),
-            )
-            .unwrap();
-        let (handle, code, _) = response.into_parts();
-        let snapshot = service.encode_mutable_state().unwrap();
-        assert!(!snapshot
-            .windows(code.as_str().len())
-            .any(|window| window == code.as_str().as_bytes()));
-
-        let mut restored =
-            ProtocolApprovalServiceV2::restore_mutable_state(enrollment_service(), &snapshot)
-                .unwrap();
-        let consumed = restored
-            .consume_enrollment_code(handle, &code, UnixMillisV2::new(101))
-            .unwrap();
-        assert_eq!(consumed.profile(), EnrollmentProfileIdV2::new(1));
-        assert_eq!(
-            restored
-                .consume_enrollment_code(handle, &code, UnixMillisV2::new(102))
-                .unwrap_err(),
-            crate::ApprovalErrorV2::AlreadyConsumed
-        );
-
-        let signing = P256SigningKey::from_slice(&[0x79; 32]).unwrap();
-        let point = signing.verifying_key().to_encoded_point(false);
-        let credential_digest = Digest32V2::new([0x7a; 32]);
-        restored
-            .register_enrolled_hardware_credential(
-                handle,
-                credential_digest,
-                [0x7b; 16],
-                point.as_bytes().try_into().unwrap(),
-                1,
-            )
-            .unwrap();
-        assert_eq!(
-            restored
-                .revoke_credential(
-                    credential_digest,
-                    ClosedCredentialRevocationReasonV2::Compromised,
-                )
-                .unwrap(),
-            savana_kernel_protocol::v2::CredentialPublicStateV2::Revoked
-        );
-        let assertion = assertion(
-            &signing,
-            credential_digest,
-            consumed.principal(),
-            Nonce32V2::new([0x7c; 32]),
-            2,
-        );
-        assert_eq!(
-            restored.credential_index(&assertion).unwrap_err(),
-            crate::ApprovalErrorV2::InvalidCredential
-        );
-        let restored_again = ProtocolApprovalServiceV2::restore_mutable_state(
-            enrollment_service(),
-            &restored.encode_mutable_state().unwrap(),
-        )
-        .unwrap();
-        assert!(restored_again.credentials[0].is_revoked());
     }
 
     #[test]

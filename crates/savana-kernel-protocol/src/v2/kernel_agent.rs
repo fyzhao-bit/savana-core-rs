@@ -1223,13 +1223,6 @@ impl KernelAgentOperationV2 {
     }
 }
 
-pub const fn kernel_agent_operation_tags_v2() -> &'static [u16; 25] {
-    &[
-        0, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41,
-        42, 43,
-    ]
-}
-
 pub fn encode_kernel_agent_operation_v2(
     value: &KernelAgentOperationV2,
 ) -> Result<Vec<u8>, ProtocolError> {

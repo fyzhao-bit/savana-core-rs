@@ -169,13 +169,11 @@ crates/savana-platform-identity/Cargo.toml
 crates/savana-platform-identity/src/bin/savana-linux-identity-broker.rs
 crates/savana-platform-identity/src/bin/savana-macos-code-identity.rs
 crates/savana-platform-identity/src/bin/savana-worker-sandbox.rs
-crates/savana-platform-identity/src/deployment_invocation.rs
 crates/savana-platform-identity/src/lib.rs
 crates/savana-platform-identity/src/linux.rs
 crates/savana-platform-identity/src/linux_broker.rs
 crates/savana-platform-identity/src/linux_credentials.rs
 crates/savana-platform-identity/src/linux_readiness.rs
-crates/savana-platform-identity/src/linux_staging_v3.rs
 crates/savana-platform-identity/src/macos.rs
 crates/savana-platform-identity/src/macos/ffi.rs
 crates/savana-platform-identity/src/macos_activation.rs
@@ -203,8 +201,6 @@ crates/savana-policy-core/src/v2/deployment_control.rs
 crates/savana-policy-core/src/v2/deployment_ledger.rs
 crates/savana-policy-core/src/v2/deployment_limits.rs
 crates/savana-policy-core/src/v2/deployment_manifest_primitives.rs
-crates/savana-policy-core/src/v2/deployment_merkle.rs
-crates/savana-policy-core/src/v2/deployment_merkle_tests.rs
 crates/savana-policy-core/src/v2/deployment_network.rs
 crates/savana-policy-core/src/v2/deployment_operational_trust.rs
 crates/savana-policy-core/src/v2/deployment_release_trust.rs

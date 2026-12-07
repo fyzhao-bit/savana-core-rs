@@ -25,12 +25,13 @@ mod suite_one;
 mod ui_authority;
 mod webauthn_attestation;
 pub use client::{ApprovalSuiteOneClientErrorV2, ApprovalSuiteOneClientV2};
-pub use daemon::{run, ApprovaldDaemonErrorV2};
+pub use daemon::run;
+pub use daemon::ApprovaldDaemonErrorV2;
 pub use durable::{ApprovalRollbackAnchorV2, ApprovalStateHeadV2, DurableApprovalNamespaceV2};
 pub use protocol_durable::DurableProtocolApprovalServiceV2;
+pub use protocol_service::ProtocolApprovalServiceV2;
 pub use protocol_service::{
-    ApprovalChallengeProjectionV2, ConsumedEnrollmentCodeV2, ProtocolApprovalServiceV2,
-    UiAuthenticationChallengeProjectionV2,
+    ApprovalChallengeProjectionV2, ConsumedEnrollmentCodeV2, UiAuthenticationChallengeProjectionV2,
 };
 pub use protocol_state_owner::{ProtocolApprovalStateOwnerErrorV2, ProtocolApprovalStateOwnerV2};
 pub use suite_one::{ApprovalSuiteOneServerV2, ApprovalSuiteOneServiceErrorV2};
@@ -38,8 +39,9 @@ pub use ui_authority::{
     webauthn_credential_digest_v2, AcceptedUiAuthenticationV2, ApprovalUiAuthorityErrorV2,
     ApprovalUiAuthorityV2,
 };
+pub use webauthn_attestation::HardwareAttestationRootV2;
 pub use webauthn_attestation::{
-    verify_enrollment_attestation_v2, verify_passkey_registration_v04, HardwareAttestationRootV2,
+    verify_enrollment_attestation_v2, verify_passkey_registration_v04,
     VerifiedEnrollmentAttestationV2, VerifiedPasskeyRegistrationV04,
 };
 
@@ -177,10 +179,6 @@ impl ActiveHardwareCredentialV2 {
         })
     }
 
-    pub const fn signature_counter(&self) -> u32 {
-        self.signature_counter
-    }
-
     pub(crate) const fn is_revoked(&self) -> bool {
         self.revoked
     }
@@ -265,6 +263,7 @@ impl WebAuthnAssertionV2 {
 }
 
 #[derive(Debug, Clone, Copy)]
+#[allow(dead_code)] // parts of this type lost their last reader in the dead-code pass
 pub struct VerifiedApprovalDecisionV2 {
     assurance: savana_kernel_protocol::v2::AuthenticationAssuranceV04,
     backup_eligible: bool,
@@ -278,14 +277,6 @@ pub struct VerifiedApprovalDecisionV2 {
 }
 
 impl VerifiedApprovalDecisionV2 {
-    pub const fn purpose(self) -> ApprovalPurposeV2 {
-        self.purpose
-    }
-
-    pub const fn envelope_digest(self) -> Digest32V2 {
-        self.envelope_digest
-    }
-
     pub const fn authenticated_principal(self) -> PrincipalIdV2 {
         self.authenticated_principal
     }
@@ -689,24 +680,6 @@ mod tests {
         )
         .unwrap();
         (challenge, credential, assertion)
-    }
-
-    #[test]
-    fn exact_hardware_assertion_is_verified_and_counter_bound() {
-        let (challenge, credential, assertion) = fixture([0x46; 32], 8);
-        let verified = verify_approval_decision_assertion(
-            challenge,
-            &credential,
-            &assertion,
-            UnixMillisV2::new(150),
-        )
-        .unwrap();
-        assert_eq!(verified.purpose(), ApprovalPurposeV2::ToolExecution);
-        assert_eq!(verified.signature_counter(), 8);
-        assert_ne!(
-            verified.authentication_context_digest().as_bytes(),
-            &[0; 32]
-        );
     }
 
     #[test]

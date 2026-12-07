@@ -636,16 +636,6 @@ impl Wire for SignedTaskAuthorizationV2 {
         Self::from_canonical_parts(payload.to_vec(), signature)
     }
 }
-pub fn encode_signed_task_authorization_v2(
-    value: &SignedTaskAuthorizationV2,
-) -> Result<Vec<u8>, ProtocolError> {
-    encode(value, MAX_TASK_AUTHORIZATION_BYTES_V2 + 128)
-}
-pub fn decode_signed_task_authorization_v2(
-    bytes: &[u8],
-) -> Result<SignedTaskAuthorizationV2, ProtocolError> {
-    decode(bytes, MAX_TASK_AUTHORIZATION_BYTES_V2 + 128)
-}
 fn signing_message(payload: &[u8]) -> Result<Vec<u8>, ProtocolError> {
     let len = SIGN_DOMAIN
         .len()
@@ -709,9 +699,9 @@ pub use context::{
     decode_task_authorization_context_v2, encode_task_authorization_context_v2,
     TaskAuthorizationContextV2, TaskAuthorizationToolContextV2,
 };
+pub use draft::MAX_TASK_AUTHORIZATION_DRAFT_BYTES_V2;
 pub use draft::{
     decode_task_authorization_draft_v2, encode_task_authorization_draft_v2,
     task_authorization_draft_digest_v2, TaskAuthorizationDraftAlternativeV2,
     TaskAuthorizationDraftClauseV2, TaskAuthorizationDraftV2,
-    MAX_TASK_AUTHORIZATION_DRAFT_BYTES_V2,
 };

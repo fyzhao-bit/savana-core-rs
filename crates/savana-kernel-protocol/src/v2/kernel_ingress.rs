@@ -1734,12 +1734,6 @@ impl KernelIngressOperationV2 {
     }
 }
 
-pub const fn kernel_ingress_operation_tags_v2() -> &'static [u16; 19] {
-    &[
-        0, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57,
-    ]
-}
-
 pub fn encode_kernel_ingress_operation_v2(
     value: &KernelIngressOperationV2,
 ) -> Result<Vec<u8>, ProtocolError> {

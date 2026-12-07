@@ -540,18 +540,6 @@ pub struct ResolvedStoredTokenV2 {
 }
 
 impl ResolvedStoredTokenV2 {
-    pub const fn token_slot_id(&self) -> &IdentifierV2 {
-        &self.token_slot_id
-    }
-
-    pub const fn vault_segment_internal_id(&self) -> Digest32V2 {
-        self.vault_segment_internal_id
-    }
-
-    pub const fn credential_version_digest(&self) -> Digest32V2 {
-        self.credential_version_digest
-    }
-
     pub const fn executor_identity_digest(&self) -> Digest32V2 {
         self.executor_identity_digest
     }

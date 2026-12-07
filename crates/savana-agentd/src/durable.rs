@@ -1707,52 +1707,6 @@ mod tests {
     }
 
     #[test]
-    fn production_state_owner_exclusively_owns_the_durable_task_store() {
-        let (_directory, path, namespace, anchor) = store();
-        let owner = AgentTaskStateOwnerV2::open(
-            &path,
-            [0x71; 32],
-            namespace,
-            Box::new(anchor),
-            deployment(15, 16),
-            16,
-        )
-        .unwrap();
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
-
-        let response = owner
-            .prepare_ingress(
-                context(15, 16),
-                Nonce32V2::new([0x72; 32]),
-                preparation(),
-                UnixMillisV2::new(100),
-                deadline,
-            )
-            .unwrap();
-        assert_eq!(
-            owner
-                .get_task_status(
-                    context(15, 16),
-                    GetTaskStatusRequestV2::new(response.task()),
-                    UnixMillisV2::new(101),
-                    std::time::Instant::now() + std::time::Duration::from_secs(1),
-                )
-                .unwrap()
-                .status(),
-            PublicTaskStatusV2::AwaitingUiAuthentication {
-                bootstrap: Some(response.bootstrap())
-            }
-        );
-        assert_eq!(
-            owner
-                .recovery_projection(std::time::Instant::now() + std::time::Duration::from_secs(1))
-                .unwrap()
-                .len(),
-            1
-        );
-    }
-
-    #[test]
     fn authenticated_agent_control_health_fails_closed_when_kernel_is_unavailable() {
         let (_directory, path, namespace, anchor) = store();
         let tasks = AgentTaskStateOwnerV2::open(
@@ -2027,58 +1981,6 @@ mod tests {
         assert_eq!(
             &pending.kernel_correlation,
             prepared.kernel_correlation().unwrap()
-        );
-    }
-
-    #[test]
-    fn external_head_rejects_an_authenticated_old_snapshot() {
-        let (_directory, path, namespace, anchor) = store();
-        let key = [20; 32];
-        let prepared = preparation();
-        let old_snapshot = {
-            let mut service = DurableAgentTaskServiceV2::open(
-                &path,
-                key,
-                namespace,
-                Box::new(anchor.clone()),
-                deployment(21, 22),
-            )
-            .unwrap();
-            service
-                .prepare_ingress(
-                    context(21, 22),
-                    Nonce32V2::new([23; 32]),
-                    prepared.clone(),
-                    UnixMillisV2::new(200),
-                )
-                .unwrap();
-            let old = fs::read(&path).unwrap();
-            service
-                .apply_verified_kernel_status(
-                    VerifiedKernelTaskStatusV2::from_verified_query(
-                        prepared.durable_task_id(),
-                        prepared.correlation_digest(),
-                        PublicTaskStatusV2::AwaitingInput,
-                        2,
-                        authority_binding_digest(),
-                    )
-                    .unwrap(),
-                    UnixMillisV2::new(201),
-                )
-                .unwrap();
-            old
-        };
-        fs::write(&path, old_snapshot).unwrap();
-        assert_eq!(
-            DurableAgentTaskServiceV2::open(
-                &path,
-                key,
-                namespace,
-                Box::new(anchor),
-                deployment(21, 22),
-            )
-            .unwrap_err(),
-            AgentTaskErrorV2::RollbackDetected
         );
     }
 

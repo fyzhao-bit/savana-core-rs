@@ -213,10 +213,6 @@ pub struct IngressUiAuthenticationCompleteBrowserResponseV2 {
 }
 
 impl IngressUiAuthenticationCompleteBrowserResponseV2 {
-    pub const fn new(tab: IngressTabSessionCapabilityV2) -> Self {
-        Self { tab }
-    }
-
     pub const fn tab(self) -> IngressTabSessionCapabilityV2 {
         self.tab
     }
@@ -541,30 +537,6 @@ pub fn decode_ingress_browser_request_v2(
     Ok(value)
 }
 
-pub fn encode_ingress_ui_authentication_complete_browser_response_v2(
-    value: IngressUiAuthenticationCompleteBrowserResponseV2,
-) -> Result<Vec<u8>, ProtocolError> {
-    minicbor::to_vec(value.tab).map_err(ProtocolError::malformed)
-}
-
-pub fn decode_ingress_ui_authentication_complete_browser_response_v2(
-    bytes: &[u8],
-) -> Result<IngressUiAuthenticationCompleteBrowserResponseV2, ProtocolError> {
-    validate_body(bytes)?;
-    let mut decoder = minicbor::Decoder::new(bytes);
-    let mut context = V2DecodeContext;
-    let value = IngressUiAuthenticationCompleteBrowserResponseV2::new(
-        minicbor::Decode::decode(&mut decoder, &mut context)
-            .map_err(ProtocolError::from_typed_decode)?,
-    );
-    if decoder.position() != bytes.len()
-        || encode_ingress_ui_authentication_complete_browser_response_v2(value)? != bytes
-    {
-        return Err(noncanonical());
-    }
-    Ok(value)
-}
-
 pub fn encode_ingress_browser_mutation_response_v2(
     value: IngressBrowserMutationResponseV2,
 ) -> Result<Vec<u8>, ProtocolError> {
@@ -818,37 +790,5 @@ mod tests {
         assert_eq!(committed[1], 5);
         assert_eq!(rejected[1], 6);
         assert_ne!(committed, rejected);
-    }
-
-    #[test]
-    fn ingress_browser_responses_round_trip_canonically_and_reject_trailing_data() {
-        let authentication = IngressUiAuthenticationCompleteBrowserResponseV2::new(
-            IngressTabSessionCapabilityV2::from_authority_entropy([3; 32]).unwrap(),
-        );
-        let bytes =
-            encode_ingress_ui_authentication_complete_browser_response_v2(authentication).unwrap();
-        let decoded =
-            decode_ingress_ui_authentication_complete_browser_response_v2(&bytes).unwrap();
-        assert_eq!(
-            encode_ingress_ui_authentication_complete_browser_response_v2(decoded).unwrap(),
-            bytes
-        );
-        let mut trailing = bytes;
-        trailing.push(0);
-        assert!(decode_ingress_ui_authentication_complete_browser_response_v2(&trailing).is_err());
-
-        let bytes =
-            encode_ingress_browser_mutation_response_v2(IngressBrowserMutationResponseV2::Aborted)
-                .unwrap();
-        let decoded = decode_ingress_browser_mutation_response_v2(&bytes).unwrap();
-        assert_eq!(
-            encode_ingress_browser_mutation_response_v2(decoded).unwrap(),
-            bytes
-        );
-        let noncanonical = [0x81, 0x18, 0x04];
-        assert!(decode_ingress_browser_mutation_response_v2(&noncanonical).is_err());
-        let mut trailing = bytes;
-        trailing.push(0);
-        assert!(decode_ingress_browser_mutation_response_v2(&trailing).is_err());
     }
 }

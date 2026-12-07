@@ -73,14 +73,6 @@ impl SharedVerifiedConnectorRegistryV2 {
             .replay_canonical_delta(bytes)
     }
 
-    #[cfg(test)]
-    pub(crate) fn try_verify_and_apply_canonical_delta(&self, bytes: &[u8]) -> Result<(), G4Error> {
-        self.inner
-            .try_write()
-            .map_err(|_| G4Error::StateConflict)?
-            .apply_canonical_delta(bytes)
-    }
-
     /// Replaces only the standing-policy view of the exact same verified
     /// registered chain. It cannot advance, fork, or roll back the chain.
     pub fn replace_verified_standing_policy_state(

@@ -42,6 +42,7 @@ pub enum ProtocolApprovalStateOwnerErrorV2 {
     Approval(ApprovalErrorV2),
 }
 
+#[allow(dead_code)] // parts of this type lost their last reader in the dead-code pass
 enum CommandV2 {
     RegisterPasskey {
         enrollment: EnrollmentHandleV2,
@@ -222,18 +223,6 @@ impl ProtocolApprovalStateOwnerV2 {
             deadline,
         )? {
             ResponseV2::Unit => Ok(()),
-            _ => Err(ProtocolApprovalStateOwnerErrorV2::Unavailable),
-        }
-    }
-
-    pub fn register_approval_envelope(
-        &self,
-        envelope: ProtocolSignedApprovalEnvelopeV2,
-        now: UnixMillisV2,
-        deadline: Instant,
-    ) -> Result<Digest32V2, ProtocolApprovalStateOwnerErrorV2> {
-        match self.request(CommandV2::RegisterApproval { envelope, now }, deadline)? {
-            ResponseV2::Digest(digest) => Ok(digest),
             _ => Err(ProtocolApprovalStateOwnerErrorV2::Unavailable),
         }
     }

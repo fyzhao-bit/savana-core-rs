@@ -22,9 +22,8 @@
 //! this module applies it to a whole business request, field by field in
 //! canonical name order, list items in order, fixed fields untouched.
 use savana_kernel_protocol::v2::{BusinessCodecErrorV2, BusinessRequestV2};
-pub use savana_leak_gate::masking::{
-    MaskError, MaskTable as ModelMaskTableV2, UNKNOWN_VALUE as UNKNOWN_VALUE_V2,
-};
+pub use savana_leak_gate::masking::UNKNOWN_VALUE as UNKNOWN_VALUE_V2;
+pub use savana_leak_gate::masking::{MaskError, MaskTable as ModelMaskTableV2};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum ModelMaskErrorV2 {

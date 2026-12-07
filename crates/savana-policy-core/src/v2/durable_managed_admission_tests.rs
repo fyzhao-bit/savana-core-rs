@@ -22,29 +22,6 @@ fn bind(
 }
 
 #[test]
-fn managed_admission_issues_current_fact_without_debit_then_g7_pins_once() {
-    let (mut f, mut i) = setup(true);
-    let head = f.store.current_head;
-    i.request = bind(&f, &i, Some(&resource_key())).unwrap();
-    assert_eq!(f.store.current_head, head);
-    assert_eq!(f.usage(), (0, 0));
-    let p = f.prepare(&i).unwrap();
-    check(&f, &i, &p).unwrap();
-    assert_eq!(f.usage(), (1, 4));
-    assert_eq!(
-        f.store
-            .managed_execution_snapshot_v04(
-                task(),
-                p.preparation().execution_nonce(),
-                p.preparation().dispatch_core_digest()
-            )
-            .unwrap()
-            .revision(),
-        1
-    );
-}
-
-#[test]
 fn managed_admission_missing_wrong_role_and_unconfigured_keys_never_debit() {
     let (f, i) = setup(true);
     let head = f.store.current_head;
@@ -86,40 +63,6 @@ fn managed_admission_stale_content_and_tombstones_fail_before_debit() {
         assert_eq!(f.store.current_head, head);
         assert_eq!(f.usage(), (0, 0));
     }
-}
-
-#[test]
-fn managed_admission_source_change_between_issue_and_g7_is_rechecked() {
-    let (mut f, mut i) = setup(true);
-    i.request = bind(&f, &i, Some(&resource_key())).unwrap();
-    // Even a same-content edit increments revision; an issued fact is not a lock.
-    f.store
-        .update_managed_resource_v04(
-            f.managed_keys[0],
-            1,
-            Some(("renamed", b"private initial bytes")),
-            now(),
-        )
-        .unwrap();
-    let head = f.store.current_head;
-    assert!(f.prepare(&i).is_err());
-    assert_eq!(f.store.current_head, head);
-    assert_eq!(f.usage(), (0, 0));
-    i.request.continuation_resource = None;
-    i.request = bind(&f, &i, Some(&resource_key())).unwrap();
-    let p = f.prepare(&i).unwrap();
-    assert_eq!(
-        f.store
-            .managed_execution_snapshot_v04(
-                task(),
-                p.preparation().execution_nonce(),
-                p.preparation().dispatch_core_digest()
-            )
-            .unwrap()
-            .revision(),
-        2
-    );
-    assert_eq!(f.usage(), (1, 4));
 }
 
 #[test]

@@ -1139,10 +1139,6 @@ impl KernelExecutorOperationV2 {
     }
 }
 
-pub const fn kernel_executor_operation_tags_v2() -> &'static [u16; 6] {
-    &[0, 60, 61, 62, 63, 64]
-}
-
 pub fn encode_kernel_executor_operation_v2(
     value: &KernelExecutorOperationV2,
 ) -> Result<Vec<u8>, ProtocolError> {

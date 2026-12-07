@@ -59,57 +59,6 @@ pub struct FusedModelReleaseContextV04<'a> {
     pub allowed_effects: EffectSetV2,
 }
 
-/// Legacy unscheduled-profile exchange: callers cannot supply outbound bytes.
-/// Freeze is a separate owner transition. Profiles with signed delivery slots
-/// reject this path and require `exchange_scheduled_fused_model_v04` instead.
-/// Every explicit attempt charges first.
-///
-/// Policy must remain pinned/current throughout this serialized owner call.
-/// `clock` is the host clock, never response metadata. Returned errors/outcomes
-/// stay private; this is not whole-service output mediation or a scheduler.
-#[allow(clippy::too_many_arguments)]
-pub fn exchange_fused_model_v04(
-    owner: &mut DurableG4StateV2,
-    task: DurableTaskIdV2,
-    expected_revision: u64,
-    round: u16,
-    role: Role,
-    release: FusedModelReleaseContextV04<'_>,
-    transport: &mut (impl FusedModelTransportV04 + ?Sized),
-    mut clock: impl FnMut() -> UnixMillisV2,
-) -> Result<FusedModelExchangeOutcomeV04, G4Error> {
-    let now = clock();
-    let recipient = transport.recipient_identity();
-    if recipient == [0; 32] {
-        return Err(G4Error::StateConflict);
-    }
-    let profile = owner.fused_model_release_binding_v04(task, now)?;
-    let reservation = owner.update_fused_planning_v04(
-        task,
-        expected_revision,
-        FusedPlanningUpdateV04::ReserveDelivery {
-            round,
-            role,
-            recipient,
-        },
-        now,
-    )?;
-    exchange_reserved(
-        owner,
-        task,
-        round,
-        role,
-        release,
-        transport,
-        clock,
-        now,
-        recipient,
-        profile,
-        reservation,
-        u64::MAX,
-    )
-}
-
 /// One public clock tick: persist missed windows and at most one reservation.
 /// A successful/failed reply cannot trigger another attempt outside a signed
 /// slot. None means no transmission was due; this result stays host-private.

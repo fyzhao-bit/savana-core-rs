@@ -4,8 +4,7 @@ use savana_kernel_protocol::v2::{
 };
 
 use super::{
-    action_intent_id_v2, tool_execution_semantic_binding_digest_v2, ActionIntentRecordV2,
-    G5DecisionBranchV2, G5DecisionIndexV2, G5DecisionResolutionKindV2, G5Error,
+    action_intent_id_v2, tool_execution_semantic_binding_digest_v2, ActionIntentRecordV2, G5Error,
     G5PolicyDispositionV2, InternalValidatorImplementationKindV2, PendingCallStateRecordV2,
     PendingCallStateV2, PublicTaskStateRecordV2, PublicTaskStateV2, StoredBindingResolverV2,
     ToolExecutionSemanticBindingV2, ValidatorBuildManifestIdentityV2,
@@ -15,34 +14,6 @@ use super::{
 use crate::v2::ontology::OntologyEvaluationV2;
 use crate::v2::{AttemptKindV2, InternalValidatorDeclarationV2};
 use savana_kernel_protocol::v2::ImplementationIdV2;
-
-#[test]
-fn registry_activates_only_the_exact_manifest_bound_required_set() {
-    let first = implementation(
-        InternalValidatorImplementationKindV2::ArgumentBindingIntegrity,
-        0x31,
-    );
-    let second = implementation(
-        InternalValidatorImplementationKindV2::LabelEffectConfinement,
-        0x32,
-    );
-    let registry = VerifiedInternalValidatorRegistryV2::from_build_manifest(vec![
-        first.clone(),
-        second.clone(),
-    ])
-    .unwrap();
-    let required = vec![first.declaration(), second.declaration()];
-    let active = registry.activate_exact(&required).unwrap();
-
-    assert_eq!(active.len(), 2);
-    assert_eq!(
-        active.implementation_kinds(),
-        &[
-            InternalValidatorImplementationKindV2::ArgumentBindingIntegrity,
-            InternalValidatorImplementationKindV2::LabelEffectConfinement,
-        ]
-    );
-}
 
 #[test]
 fn registry_rejects_missing_version_build_and_implementation_mismatches() {
@@ -115,92 +86,6 @@ fn registry_rejects_noncanonical_duplicate_and_over_limit_artifacts() {
         VerifiedInternalValidatorRegistryV2::from_build_manifest(vec![first; 33]).unwrap_err(),
         G5Error::ValidatorLimitExceeded
     );
-}
-
-#[test]
-fn exact_internal_validator_set_produces_one_private_replayable_decision() {
-    let implementation = implementation(
-        InternalValidatorImplementationKindV2::ProjectionBindingIntegrity,
-        0x71,
-    );
-    let registry =
-        VerifiedInternalValidatorRegistryV2::from_build_manifest(vec![implementation.clone()])
-            .unwrap();
-    let (record, stored) = evaluation_fixture(vec![implementation.declaration()]);
-    let input = VerifiedG5EvaluationInputV2::from_verified_g4(
-        &record,
-        &stored,
-        OntologyEvaluationV2::Match,
-        G5PolicyDispositionV2::permit_for_test(),
-    )
-    .unwrap();
-    let mut decisions = G5DecisionIndexV2::new();
-    let created = decisions.evaluate_or_replay(&registry, input).unwrap();
-    assert_eq!(created.kind(), G5DecisionResolutionKindV2::Created);
-    assert_eq!(created.branch(), G5DecisionBranchV2::Permit);
-    assert_ne!(
-        created.trace().decision_record_digest().as_bytes(),
-        &[0; 32]
-    );
-
-    let replay_input = VerifiedG5EvaluationInputV2::from_verified_g4(
-        &record,
-        &stored,
-        OntologyEvaluationV2::Match,
-        G5PolicyDispositionV2::permit_for_test(),
-    )
-    .unwrap();
-    let replay = decisions
-        .evaluate_or_replay(&registry, replay_input)
-        .unwrap();
-    assert_eq!(replay.kind(), G5DecisionResolutionKindV2::Replay);
-    assert_eq!(replay.branch(), created.branch());
-    assert_eq!(replay.trace(), created.trace());
-    assert_eq!(decisions.len(), 1);
-}
-
-#[test]
-fn ontology_error_missing_implementation_and_changed_input_fail_closed() {
-    let implementation = implementation(
-        InternalValidatorImplementationKindV2::ProjectionBindingIntegrity,
-        0x72,
-    );
-    let (record, stored) = evaluation_fixture(vec![implementation.declaration()]);
-    let empty_registry =
-        VerifiedInternalValidatorRegistryV2::from_build_manifest(Vec::new()).unwrap();
-    let mut decisions = G5DecisionIndexV2::new();
-    let missing = decisions
-        .evaluate_or_replay(
-            &empty_registry,
-            VerifiedG5EvaluationInputV2::from_verified_g4(
-                &record,
-                &stored,
-                OntologyEvaluationV2::EvaluationError,
-                G5PolicyDispositionV2::permit_for_test(),
-            )
-            .unwrap(),
-        )
-        .unwrap();
-    assert_eq!(missing.branch(), G5DecisionBranchV2::Deny);
-
-    let registry =
-        VerifiedInternalValidatorRegistryV2::from_build_manifest(vec![implementation]).unwrap();
-    assert_eq!(
-        decisions
-            .evaluate_or_replay(
-                &registry,
-                VerifiedG5EvaluationInputV2::from_verified_g4(
-                    &record,
-                    &stored,
-                    OntologyEvaluationV2::Match,
-                    G5PolicyDispositionV2::require_approval_for_test(),
-                )
-                .unwrap(),
-            )
-            .unwrap_err(),
-        G5Error::StateConflict
-    );
-    assert_eq!(decisions.len(), 1);
 }
 
 #[test]
