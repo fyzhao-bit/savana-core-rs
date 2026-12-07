@@ -31,31 +31,14 @@ one-use challenges. Login still does not approve actions. It makes no hardware
 non-copyability claim. Python APIs are unchanged; real enrollment and AWS native
 product acceptance are not complete.
 
-An additive TPM P-256/ECDSA-SHA256 deployment signature suite is implemented with
-strict V3 envelopes, pinned TPM object checks and a fixed Linux device adapter.
-V2 Ed25519 remains unchanged. Signed first-install enrollment, TPM-enforced PCR
-signing, an isolated authority and whole-head NV recovery now connect to the Linux
-Vault/Agent/G4/Connector runtime anchors. Software-TPM interoperability passed.
-An [offline enrollment authoring tool](docs/verification/tpm-enrollment-authoring-v3.md)
-now prepares/finalizes/verifies public material without private keys or activation.
-[Python-driven Rust component experiments](experiments/COMPONENT-LOOP.zh-CN.md)
-exercise actual synthetic requests and support local-model stdio, not full product evaluation.
-[Fresh TPM preparation and signed activation](docs/verification/tpm-first-install-v3.md)
-now have a closed native adapter and software-TPM tests; occupied slots and consumed
-state cannot be reset. Legacy deployment migration, renewal and native hardware
-acceptance remain incomplete; no installation was changed. See the
-[current TPM authority boundary](docs/verification/tpm-authority-v3.md).
-An independent [V3 deployment record journal](docs/verification/deployment-records-v3.md)
-now anchors complete signed records and checks verification/commit evidence.
-It also archives immutable history, verifies ledger transitions and binds both
-evidence consumers to the actual ledger chain. This is not completion of the
-deployment driver or permission to bypass the still-closed installer/bootstrap gate.
-Linux [native staging preparation](docs/verification/linux-staging-v3.md) now checks
-actual files, all six typed plans and external transaction bindings to V3 history.
-It also binds all 35 payloads to the signed release manifest and rejects conflicts
-with all 29 version/key-epoch high-water domains; retained manifests are reverified
-for expiry and normal updates cannot replace the bootstrap TCB.
-Its read-only result cannot install artifacts, start services or unfence effects.
+The December 2026 reduction removed code that the evaluated build never ran:
+the deployment transaction and rollback machinery (the `savana-deploy` helper,
+its watchdog, the ledger transition store and the evidence stores), the TPM V3
+signature and enrollment path, and three crates the kernel never linked
+(`libsavana-ner`, `savana-private-workflow`, `savana-residual-contract`). The
+daemons still verify their signed deployment manifest at startup. Installing or
+replacing a deployment is not implemented in this tree, and release builds
+still exit because no native rollback authority exists.
 
 The private action compiler now prepares only the durable next operation, so an
 exhausted completed clause cannot block a separately authorized successor. Six
@@ -214,15 +197,7 @@ The separated V2 service/runtime crates now contain Rust-owned G1-G7, ingress,
 approval, task-resolution, vault, and execution state machines. The client
 SDK adds `savana-client` and `savana-core-py` as workspace members so Rust and
 Python bindings are checked together; they are not added to the frozen
-production deployment core. The legacy `libsavana-ner` crate is also a
-workspace member for the Python wheel and remains off the V2 security path.
-
-An additional **experimental research** member, [`savana-private-workflow`](crates/savana-private-workflow/README.md),
-implements evidence-grounded dynamic order discovery and controlled-disclosure
-planner continuations. Its three model commands are `Observe`, `Discover` and
-`RequestInvoice`. It is not a new production RPC, SDK endpoint or executor grant;
-the current deployment and G1–G7 path are unchanged. See its README for the
-offline fixture, trust assumptions and required production integration.
+production deployment core.
 
 Protocol `1.0` is retained only as frozen compatibility and regression
 evidence under debug `test-support`. Its test-only daemon accepts exactly one
@@ -308,76 +283,7 @@ and cancellation without exposing raw task authority.
 The private root-only `savana-approvalctl` exists. Linux now includes the
 measured `savana-worker-sandbox` wrapper with fail-closed Landlock, seccomp,
 descriptor closure, and resource limits; native Linux CI is still required
-for its runtime evidence. The deployment core now implements the closed normal
-and bootstrap-bridge phase graphs, complete canonical signed ledger records,
-fixed, explicitly tagged 28-domain highest-ever vector and digest, exact
-dual-slot authentication and conflict selection, old-slot-only durable
-replacement, reopen verification, watchdog owner-identity takeover and
-live-owner heartbeat renewal, and recovery of the one crash window between a
-durable successor slot and its native monotonic-counter advance. Canonical
-signed transaction heads use the fixed 25-step/8-evidence language, require
-the exact phase prefix and its bidirectionally required evidence references,
-append under their complete signed digest with no-replace publication, retain
-exact ancestry, and are rebound to the authenticated selected ledger and its
-predecessor during recovery. Production ledger successors are derived from an
-authenticated ledger plus the exact durable head, signed only through the
-non-exportable native-authority boundary, and written through a typed
-head-first/ledger-CAS transition store. That store authenticates the selected
-head ancestry before progress and never chooses an orphan by time or chain
-length. A fixed-inode cross-process deployment mutex now covers every bounded
-CAS and is rechecked before success. The transition crash matrix covers every
-head, ledger, native-counter, and final-reload durability boundary. Bounded
-orphan GC deletes only private temporary heads and current-generation failed
-CAS heads; unknown directory members fail closed.
-
-Normal `ABORTED → IDLE` compaction now requires a domain-13 signed
-`EvidenceGcCheckpointV2` that binds the exact terminal ledger signed digest,
-immutable-core signed digest, final head, and the canonical predecessor-head
-chain digest. The checkpoint is published no-replace in an anchored private
-directory, flushed, reopened, and reauthenticated before the ledger reference
-can be cleared. Its 12-point checkpoint/ledger crash matrix recovers only the
-old `ABORTED` state or the exact new `IDLE` state, and checkpoint-referenced
-head ancestry remains a GC root after both ledger slots advance. The fixed
-spool enforces the protocol's 1 MiB transaction limit and redacts descriptor
-contents from `Debug`.
-
-The checkpoint is now carried by the domain-22
-`InstallationEvidenceEnvelopeV2` host hash chain. Sequence one has the
-explicit zero predecessor; later sequences bind the complete signed digest of
-their immediate predecessor. The checkpoint store persists and reopens the
-complete envelope, and the transition path no longer accepts a bare
-checkpoint.
-
-The deployment protocol also has one canonical hard-limit lock,
-domain-separated file/staging Merkle rules, and closed service-transition,
-isolated-E2E, evidence-contract, and protected-acceptance plan decoders. The
-18-member store registry, 51-member logical-path registry, 44-member staging
-registry, canonical `ArtifactIdentityV2`, `PlatformLockV2`, exact 40-entry
-normal file tree, complete 75-operation artifact install plan, and
-expand-only migration plan are compiled closed tables with no numeric or
-string fallback. Bootstrap-owned paths have no normal staging role.
-The fixed deployment spool accepts only
-`apply <lowercase-64-hex-staging-id>`, walks the compiled root-owned path
-without following ancestors, and opens only the single-link fixed transaction
-descriptor. Software signing and rollback authorities are compiled only under
-`test-support`; production has sealed authority traits and no file-backed
-implementation.
-
-The signed transaction authorization, immutable transaction core, complete
-deployment and activation operational-root sets, all nine installation
-evidence kinds, four auxiliary runtime-evidence schemas, their anchored
-content-addressed stores, and transition-time reference resolution are now
-implemented. The root helper and watchdog binary targets accept only their
-closed invocation shapes, harden the root process, use the fixed spool and
-stores, bind the staged transaction to the authenticated ledger pre-state,
-current trust roots, and derived staging selector, and fail before reporting
-success when the target-native authority is absent. Watchdog recovery
-authenticates the selected ledger and head, uses the activation-signed
-immutable core only to discover the bounded authorization-key references,
-then selects those keys from the installer-authenticated root chain and fully
-reauthenticates the core and head ancestry before deriving one closed recovery
-action. Linux recovery/apply units and the private deployment directory layout
-are included. The macOS worker launcher now applies a deny-default Seatbelt
+for its runtime evidence. The macOS worker launcher now applies a deny-default Seatbelt
 profile, closes inherited descriptors, enforces CPU/file/process limits, and
 uses a fixed parent supervisor to terminate a child above its measured
 physical-memory footprint. The macOS CI job forces native positive execution,
@@ -386,21 +292,9 @@ while a nested development sandbox that itself forbids `sandbox_init` is
 detected and cannot be mistaken for platform evidence.
 
 What remains target-specific rather than substitutable in Rust is a selected
-and tested non-exportable Linux/macOS keystore adapter, its hardware-backed
-monotonic rollback authority, and the native apply/recovery operations that
-consume those handles. Until that adapter is compiled into the sealed platform
-boundary, `savana-deploy` and `savana-deploy-watchdog` deliberately exit
-unavailable and the recovery gate cannot publish readiness.
-`FAILED_SAFE` now requires exactly one kind-9, domain-22-enveloped
-`DeploymentFailureEvidenceV2` reference that binds the fenced native
-measurement and exact source head; a head without it is rejected. Wiring the
-general installation-evidence and auxiliary-evidence stores into transitions
-is complete. The target deployment must identify its Linux distribution,
-architecture, HSM/PKCS#11 module, slot/token and key labels, Ed25519 mechanism,
-and monotonic-counter facility. macOS additionally requires the exact Team ID,
-bundle IDs, signing requirements, provisioning, and entitlements. V2 remains
-fixed to Ed25519; a P-256-only hardware target requires an explicit protocol
-revision rather than an algorithm substitution.
+and tested non-exportable Linux/macOS keystore adapter and its hardware-backed
+monotonic rollback authority. Until that adapter is compiled into the sealed
+platform boundary, release startup is unavailable.
 Systemd encrypted credential files and authenticated rollback-head files are
 development/integration mechanisms; they are not claimed to be
 non-exportable hardware authority. Consequently this repository does not
@@ -720,6 +614,3 @@ deliverables. Until that updater follows the documented exclusive-lock,
 temporary-file, atomic-replacement, and `fsync` protocol for each temporary
 file and both parent directories, deployments must activate policy changes by
 restarting the daemon and must not claim coordinated live rollover.
-
-ONNX model assets are not vendored. `libsavana-ner` resolves them at runtime
-from the local directory named by `SAVANA_NER_ASSETS`.

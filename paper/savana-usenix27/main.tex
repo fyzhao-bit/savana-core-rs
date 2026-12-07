@@ -385,13 +385,13 @@ slice.
 \toprule
 \textbf{Trusted component group} & \textbf{LOC} & \textbf{Properties}\\
 \midrule
-Kernel policy path (Rust) & 217{,}276 & S1--S6; policy-core, kerneld, protocol, vault, leak gate, input runtime\\
-Approval service (Rust) & 15{,}936 & S1 for owner-endorsed actions\\
-Executor (Rust) & 23{,}708 & S1 and S4 at the external-byte boundary; execd, table compute\\
-Platform identity (Rust) & 13{,}006 & service identity and process isolation\\
+Kernel policy path (Rust) & 174{,}707 & S1--S6; policy-core, kerneld, protocol, vault, leak gate, input runtime\\
+Approval service (Rust) & 15{,}547 & S1 for owner-endorsed actions\\
+Executor (Rust) & 21{,}541 & S1 and S4 at the external-byte boundary; execd, table compute\\
+Platform identity (Rust) & 5{,}806 & service identity and process isolation\\
 Owner review (Python) & ${\approx}$1{,}480 & S6 pre-filter in the evaluated deployment\\
 \midrule
-Conservative union & ${\approx}$271k & property-dependent distributed TCB\\
+Conservative union & ${\approx}$219k & property-dependent distributed TCB\\
 \bottomrule
 \end{tabularx}
 \caption{Conservative TCB accounting (physical lines, inline tests
@@ -1410,26 +1410,26 @@ Three implementation disciplines recur across every signed object.
   documentation tests.
 \item \textbf{Canonical re-encode equality.} Decode, re-encode, and compare
   with the input bytes; any non-canonical encoding is refused. The
-  workspace uses 537 distinct NUL-terminated domain-separation strings to
+  workspace uses 436 distinct NUL-terminated domain-separation strings to
   prevent cross-protocol signature reuse.
 \item \textbf{Chain, don't patch.} Revocation publishes a successor.
   Predecessor validation enforces sequence continuity, digest linkage, and
   family identity.
 \end{enumerate}
 
-\subsection{Atomic deployment}
+\subsection{Verified startup}
 
 Policy, registries, model identities, sandbox profiles, service
-identities, and binaries activate as one signed restart transaction.
-\begin{itemize}
-\item A dual-slot signed ledger records the active generation.
-\item A highest-ever vector over 29 security domains prevents rollback
-  across generations.
-\item A typed transaction head records the 25 activation steps and their
-  evidence.
-\end{itemize}
-Missing, expired, incorrectly signed, or unpinned material leaves the
-service non-ready.
+identities, and binary pins reach a daemon only through the signed
+deployment manifest that it verifies when it starts. Missing, expired,
+incorrectly signed, or unpinned material leaves the service non-ready. A
+running daemon adopts a successor generation only after verifying it
+against the current one: a generation gap, an identity change, or an older
+generation keeps the current authority. The evaluated tree contains no
+installer. An earlier revision staged a new generation as a signed restart
+transaction with an on-disk ledger and cross-generation rollback
+protection; we removed that machinery, so installing or replacing a
+deployment is outside this paper's claims.
 
 \subsection{Approval settlements}
 
@@ -1502,7 +1502,9 @@ the executor at every journal boundary.
 crate downgrades this to \code{deny}, and it re-enables unsafe code in four
 audited native-boundary modules. Table~\ref{tab:impl} gives the breakdown
 at the evaluated commit. A SHA-256 manifest freezes the production core
-(339 files), and checking it is the first CI step.
+(287 files), and checking it is the first CI step.
+\todo{These sizes describe the reduced tree. The batches in
+\S\ref{sec:eval} ran before the reduction; rerun them on this tree.}
 
 \begin{table}[t]
 \centering\footnotesize
@@ -1510,21 +1512,21 @@ at the evaluated commit. A SHA-256 manifest freezes the production core
 \toprule
 \textbf{Component} & \textbf{LOC} & \textbf{Role}\\
 \midrule
-policy-core & 97{,}647 & labels, provenance, task authority, rules, durable state\\
-kerneld & 63{,}327 & kernel daemon, authorities, data plane, recovery\\
-kernel-protocol & 47{,}942 & closed wire vocabulary, Suite-1, CBOR\\
-agentd & 24{,}551 & agent sessions, planner privacy\\
-execd & 20{,}108 & connector runtime, journal, workers\\
-approvald & 15{,}936 & WebAuthn, settlements\\
-platform-identity & 13{,}006 & measurement, sandboxes\\
-client & 12{,}157 & Rust SDK state machine\\
-ingressd & 6{,}317 & framing, parser workers\\
-continuation core / private workflow & 7{,}545 & v0.4 planning, prototypes\\
-vault, leak-gate, input-runtime & 8{,}360 & custody, sensitive-span definition and masking, G1/G2\\
+policy-core & 59{,}260 & labels, provenance, task authority, rules, durable state\\
+kerneld & 61{,}460 & kernel daemon, authorities, data plane, recovery\\
+kernel-protocol & 45{,}785 & closed wire vocabulary, Suite-1, CBOR\\
+agentd & 22{,}439 & agent sessions, planner privacy\\
+execd & 17{,}941 & connector runtime, journal, workers\\
+approvald & 15{,}547 & WebAuthn, settlements\\
+platform-identity & 5{,}806 & measurement, sandboxes\\
+client & 12{,}160 & Rust SDK state machine\\
+ingressd & 5{,}430 & framing, parser workers\\
+continuation core & 4{,}505 & v0.4 planning\\
+vault, leak-gate, input-runtime & 8{,}202 & custody, sensitive-span definition and masking, G1/G2\\
 table compute & 3{,}600 & table and calc steps the executor evaluates\\
-others & 25{,}869 & Python binding, release receiver, legacy NER, residual-data checker, audit bridge\\
+others & 4{,}832 & Python binding, release receiver, audit bridge\\
 \midrule
-\textbf{Rust total} & \textbf{346{,}365} & 20 crates\\
+\textbf{Rust total} & \textbf{266{,}967} & 17 crates\\
 \midrule
 Benchmark harness (Python) & 13{,}238 & catalog, review, connectors, runner, verifier\\
 \bottomrule
@@ -1566,8 +1568,8 @@ harness, and zero framework tools. Only bytes delivered by the executor
 over a pinned mutual-TLS receiver can become an assistant reply. We omit
 the framework's name from the anonymous draft.
 
-\paragraph{Testing assets.} The workspace contains 1{,}954 Rust test
-functions, 16 \code{compile_fail} documentation tests, and 87
+\paragraph{Testing assets.} The workspace contains 1{,}415 Rust test
+functions, 16 \code{compile_fail} documentation tests, and 65
 integration-test files. It also includes:
 \begin{itemize}
 \item the 6{,}427-vector gate corpus;

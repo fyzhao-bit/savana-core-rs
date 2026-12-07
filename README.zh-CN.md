@@ -35,25 +35,11 @@
 见[结果依赖循环及限制](docs/verification/result-dependent-loop-v04.md)。
 原生安装启动、私密会话恢复、独占发布重连仍未全部接通；不能把组件回归当作整机验收。
 
-已新增 TPM P-256/ECDSA-SHA256 签名套件：独立 V3 信封、固定 TPM 对象核验
-和 Linux 设备适配。V2 Ed25519 保持不变，软件 TPM 互操作已通过。
-已补签名登记验证、TPM 内部 PCR 门控、独立授权服务和 NV 完整状态头恢复，
-并接入 Linux 的 Vault／Agent／G4／Connector 持久状态路径。
-新增了[登记包离线制作与验证工具](docs/verification/tpm-enrollment-authoring-v3.md)，
-不接触私钥或激活硬件。另可运行 [Python 驱动的真实 Rust 组件实验](experiments/COMPONENT-LOOP.zh-CN.md)，
-含实际请求评分与本地模型 stdio 接口，不是完整产品实验。
-新增[TPM 首次准备与签名后激活](docs/verification/tpm-first-install-v3.md)的原生入口，
-软件 TPM 链路通过；已有槽位、旧状态和消费记录不能被重置。
-**仍未完整上线**：旧部署记录迁移、续期与真实硬件部署验收尚未完成；
-没有修改现有部署。见[当前 TPM 接入边界](docs/verification/tpm-authority-v3.md)。
-新增独立的 [V3 部署记录与恢复日志](docs/verification/deployment-records-v3.md)，
-绑定完整签名记录，并校验验证证据、提交证据两类材料。
-另已补不可覆盖的历史归档、账本状态转换与真实证据链绑定；
-这不代表原生部署执行器全部接通，安装器和启动门禁仍不能跳过。
-Linux [原生安装前检查](docs/verification/linux-staging-v3.md)现已核对实际文件、
-六类部署计划与 V3 历史上的交易授权；检查结果本身不能安装、启动或解除执行限制。
-另已核对签名发布清单中的全部 35 个载荷和 29 个版本历史域，拒绝降版、
-同版本替换内容及密钥时期回退；复用清单时重新检查有效期，普通升级不能替换启动信任基础。
+2026 年 12 月的精简删掉了实验构建从未运行的代码：部署事务与回滚
+（`savana-deploy`、看门狗、账本状态转换和各类证据存储）、TPM V3 签名与登记路径，
+以及内核从未链接的三个 crate（`libsavana-ner`、`savana-private-workflow`、
+`savana-residual-contract`）。各守护进程启动时仍校验签名的部署清单；
+本仓库不再实现安装或替换部署，发布构建因缺少原生防回滚授权仍会直接退出。
 
 已接上私密会话的首次登录和任务级审批交接：可信输入页发起，审批服务进行
 独立硬件身份验证，内核消费专用签名回执，待审批动作只交给对应私密页面。
@@ -168,14 +154,6 @@ seccomp、macOS CoreFoundation / Security.framework 和 Seatbelt 原生边界
 
 客户端 SDK 将 `savana-client` 和 `savana-core-py` 加入工作区，使 Rust
 实现和 Python binding 能一起检查；它们没有加入冻结的生产部署核心。
-旧的 `libsavana-ner` 也作为 Python wheel 的依赖加入工作区，但仍不位于
-V2 安全路径上。
-
-另有**实验性研究 crate** [`savana-private-workflow`](crates/savana-private-workflow/README.md)：
-实现证据驱动的运行时订单发现、动态实例授权和受控披露的闭环规划。
-模型仅有 `Observe`、`Discover`、`RequestInvoice` 三种命令。
-它不是新增的生产 RPC、Python SDK 接口或执行凭据；当前部署与 G1–G7 不变。
-可运行的离线示例、信任假设和仍需完成的生产桥接见该 README。
 
 ## V2 安全模型
 

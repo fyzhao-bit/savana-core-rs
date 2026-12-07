@@ -378,11 +378,6 @@ prompt/异常正文等 Trial 字段；研究标识也不应包含用户信息。
    不代表真实浏览器或设备验收。见[私密会话边界](../docs/verification/private-session-v04.md)。
    其中六个多步内核用例使用合成会话、签名和 provider，实际执行 G4–G7、
    认证 IPC、结果入库及独立审批后的续行；不代替私密浏览器或原生安装验收。
-   其中签名清单案例覆盖全部 35 个暂存载荷和 29 个版本历史域；
-   Linux 下还运行真实暂存文件与签名清单的集成路径，不代表已经完成原生安装。
-   Linux 另有真实暂存目录/六类计划校验和 root 固定目录验收，见
-   [原生安装前检查](../docs/verification/linux-staging-v3.md)。
-   详见[TPM 接入边界](../docs/verification/tpm-authority-v3.md)。
 3. authenticated private intake / session recovery 和可信审批交付。
 4. 唯一的发布出口，包含错误、重连、恢复路径；只有正常响应受控不够。
 5. 支持声明范围内的 private-loop compiler；现有已注册片段排序不能冒充任意 loop。

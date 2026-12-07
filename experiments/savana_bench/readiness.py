@@ -5,7 +5,7 @@ the real measured authority. This inventory only prevents premature experiments.
 """
 BLOCKERS = (
     ("cross_uid_native_deployment_acceptance", "docs/verification/linux-identity-broker-v2.md"),
-    ("native_signer_and_monotonic_anchor", "docs/verification/tpm-authority-v3.md"),
+    ("native_signer_and_monotonic_anchor", "docs/verification/linux-file-backed-integration.md"),
     ("authenticated_private_intake_and_recovery", "docs/research/v04-product-implementation.md"),
     # Tool/FinalRelease transport and the private native release owner exist;
     # deployed consumer acceptance and freshly authenticated reconnect do not

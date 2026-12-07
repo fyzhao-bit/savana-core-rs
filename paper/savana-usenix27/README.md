@@ -43,10 +43,11 @@ the code on `codex/intent-bound-execution`. The draft follows the audit.
 Changes from the skeleton:
 
 - **Sizes and counts** come from the current branch (recounted on
-  2026-10-13, after the v1 stack and other dead code were removed):
-  - 346,365 lines of Rust in 20 crates;
-  - 1,954 tests and 16 `compile_fail` doctests;
-  - 537 domain-separation strings and 8 inter-process edges;
+  2026-12-07, after the deployment transaction, the TPM V3 path and other
+  code the evaluated build never ran were removed):
+  - 266,967 lines of Rust in 17 crates;
+  - 1,415 tests and 16 `compile_fail` doctests;
+  - 436 domain-separation strings and 8 inter-process edges;
   - 6 declassification transitions (with `BuildFusedModelEnvelope`) and
     8 provenance source kinds;
   - per role, 25 agent, 19 ingress, 6 executor, 4 control-shell and
@@ -99,7 +100,8 @@ gitignored and kept only in the experiment container. The reports are:
    (AgentDyn).
 3. **Confirm** v1.2 / v1.2.2 task equivalence for the CaMeL comparison.
 4. **Pin down** the ~60 s bound.
-5. ~~Refresh the frozen-core manifest~~ — done on 2026-10-13 (339 files);
+5. ~~Refresh the frozen-core manifest~~ — done on 2026-10-13 (339 files) and again
+   on 2026-12-07 after the reduction (287 files);
    every changed entry is listed for review in
    `docs/verification/frozen-manifest-review-20261012.zh-CN.md`.
 6. **Verify** every bibliography entry tagged `verify` / `TODO`; several
