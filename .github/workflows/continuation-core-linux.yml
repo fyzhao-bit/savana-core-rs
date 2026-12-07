@@ -101,9 +101,8 @@ jobs:
       - run: cargo test -p savana-kernel-protocol --lib private_approval_http --locked
       - run: python3 -m unittest discover -s tools -p test_aws_v04_preflight.py -v
       - run: cargo build -p savana-platform-identity --bin savana-tpm-enroll --locked
-      - run: cargo build -p savana-private-workflow --example benchmark_driver --locked
-      - name: Python oracles and real Rust component loops (not product acceptance)
-        run: PYTHONPATH=experiments SAVANA_COMPONENT_DRIVER=target/debug/examples/benchmark_driver python3 -m unittest discover -s experiments/tests -v
+      - name: Python harness tests (not product acceptance)
+        run: PYTHONPATH=experiments python3 -m unittest discover -s experiments/tests -v
       - run: PYTHONPATH=experiments python3 -m savana_bench regressions
       - run: cargo test -p savana-kerneld --lib kernel_approval --locked
       - run: cargo test -p savana-kerneld --lib --features test-support fused_approval_delivery --locked

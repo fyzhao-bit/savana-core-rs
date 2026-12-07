@@ -1,7 +1,6 @@
 [workspace]
 resolver = "2"
 members = [
-  "crates/libsavana-ner",
   "crates/savana-client",
   "crates/savana-continuation-core",
   "crates/savana-agentd",
@@ -15,8 +14,6 @@ members = [
   "crates/savana-core-py",
   "crates/savana-openclaw-release",
   "crates/savana-policy-core",
-  "crates/savana-private-workflow",
-  "crates/savana-residual-contract",
   "crates/savana-table-compute",
   "crates/savana-platform-identity",
   "crates/savana-vault",
@@ -61,8 +58,6 @@ rustix = { version = "=1.1.4", default-features = false, features = ["alloc", "e
 signal-hook = "=0.3.18"
 tracing = "=0.1.41"
 tracing-subscriber = { version = "=0.3.19", features = ["fmt", "json"] }
-ndarray = "0.16"
-ort = { version = "=2.0.0-rc.10", default-features = false, features = ["ndarray", "load-dynamic"] }
 
 [profile.release]
 panic = "abort"
