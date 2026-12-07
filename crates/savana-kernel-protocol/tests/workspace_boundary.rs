@@ -21,8 +21,7 @@ const FROZEN_CORE_MEMBERS: [&str; 12] = [
     "savana-vault",
 ];
 
-const ALLOWED_WORKSPACE_MEMBERS: [&str; 19] = [
-    "libsavana-ner",
+const ALLOWED_WORKSPACE_MEMBERS: [&str; 16] = [
     "savana-agentd",
     "savana-approvald",
     "savana-client",
@@ -37,10 +36,6 @@ const ALLOWED_WORKSPACE_MEMBERS: [&str; 19] = [
     "savana-openclaw-release",
     "savana-platform-identity",
     "savana-policy-core",
-    "savana-private-workflow",
-    // The residual data contract's bounded checker (F4): a model and its
-    // proofs' checks, outside the production core.
-    "savana-residual-contract",
     "savana-table-compute",
     "savana-vault",
 ];
@@ -122,7 +117,6 @@ fn workspace_boundary_rejects_duplicate_package_names() {
         "savana-approvald",
         "savana-client",
         "savana-client",
-        "libsavana-ner",
         "savana-continuation-core",
         "savana-core-py",
         "savana-execd",
@@ -134,7 +128,6 @@ fn workspace_boundary_rejects_duplicate_package_names() {
         "savana-openclaw-release",
         "savana-platform-identity",
         "savana-policy-core",
-        "savana-private-workflow",
         "savana-table-compute",
         "savana-vault",
     ];
