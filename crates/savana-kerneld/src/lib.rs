@@ -36,13 +36,13 @@ mod audit;
 mod bootstrap;
 mod deployment_trust;
 mod error;
+#[cfg(all(target_os = "linux", not(feature = "linux-file-backed-integration")))]
+mod native_anchor;
 mod panic_report;
 mod policy_runtime;
 mod runtime_deps;
 mod server;
 mod signal_control;
-#[cfg(all(target_os = "linux", not(feature = "linux-file-backed-integration")))]
-mod tpm_anchor_v3;
 mod v04_managed_admin;
 #[cfg(unix)]
 mod v04_model_workers;

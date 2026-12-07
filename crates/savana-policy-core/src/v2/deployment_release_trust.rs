@@ -24,14 +24,10 @@ const RELEASE_ROOT_PAYLOAD_FIELDS_V2: u64 = 9;
 const RELEASE_ROOT_COMPLETE_FIELDS_V2: u64 = 3;
 const DOMAIN_SIGNATURE_FIELDS_V2: u64 = 4;
 const RELEASE_ROOT_SIGNATURE_TAG_V2: u16 = 30;
-const MANIFEST_COMPONENT_SIGNATURE_TAG_V2: u16 = 1;
-const MANIFEST_RELEASE_SIGNATURE_TAG_V2: u16 = 2;
 const RELEASE_ROOT_PAYLOAD_DOMAIN_V2: &[u8] = b"savana.release-trust-root-set.v2.payload\0";
 const RELEASE_ROOT_SIGNED_DOMAIN_V2: &[u8] = b"savana.release-trust-root-set.v2.signed\0";
 const RELEASE_ROOT_SET_DOMAIN_V2: &[u8] = b"savana.set.release-trust-root.v2\0";
 const RELEASE_ROOT_SIGNATURE_DOMAIN_V2: &[u8] = b"savana.release-trust-root-set.v2.signature\0";
-const MANIFEST_COMPONENT_SIGNATURE_DOMAIN_V2: &[u8] = b"savana.manifest-component.v2.signature\0";
-const MANIFEST_RELEASE_SIGNATURE_DOMAIN_V2: &[u8] = b"savana.manifest-release.v2.signature\0";
 const DOMAIN_SIGNATURE_INPUT_V2: &[u8] = b"savana.domain-signature.v2\0";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -531,66 +527,6 @@ impl ReleaseTrustRootSetV2 {
     pub const fn product_family_digest(&self) -> Digest32V2 {
         self.product_family_digest
     }
-
-    pub(crate) fn verify_component_signature(
-        &self,
-        component: ManifestComponentRefV2,
-        authorization_id: Digest32V2,
-        signature: ManifestDomainSignatureV2,
-        binding_digest: Digest32V2,
-        at_unix_ms: u64,
-    ) -> Result<(), DeploymentControlErrorV2> {
-        let authorization = self
-            .component_authorizations
-            .iter()
-            .find(|authorization| {
-                authorization.component == component
-                    && authorization.authorization_id == authorization_id
-            })
-            .ok_or(DeploymentControlErrorV2::InvalidSecurityStateManifest)?;
-        let root = self
-            .roots
-            .iter()
-            .find(|root| {
-                root.role == ReleaseSigningRoleV2::ManifestComponent
-                    && root.key_id == authorization.signer_key_id
-                    && root.key_epoch == authorization.signer_key_epoch
-            })
-            .ok_or(DeploymentControlErrorV2::InvalidSecurityStateManifest)?;
-        verify_root_signature(
-            root,
-            signature,
-            MANIFEST_COMPONENT_SIGNATURE_TAG_V2,
-            MANIFEST_COMPONENT_SIGNATURE_DOMAIN_V2,
-            binding_digest,
-            at_unix_ms,
-        )
-    }
-
-    pub(crate) fn verify_release_signature(
-        &self,
-        signature: ManifestDomainSignatureV2,
-        manifest_payload_digest: Digest32V2,
-        at_unix_ms: u64,
-    ) -> Result<(), DeploymentControlErrorV2> {
-        let root = self
-            .roots
-            .iter()
-            .find(|root| {
-                root.role == ReleaseSigningRoleV2::ManifestRelease
-                    && root.key_id == signature.signer_key_id
-                    && root.key_epoch == signature.signer_key_epoch
-            })
-            .ok_or(DeploymentControlErrorV2::InvalidSecurityStateManifest)?;
-        verify_root_signature(
-            root,
-            signature,
-            MANIFEST_RELEASE_SIGNATURE_TAG_V2,
-            MANIFEST_RELEASE_SIGNATURE_DOMAIN_V2,
-            manifest_payload_digest,
-            at_unix_ms,
-        )
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -965,29 +901,6 @@ fn encode_optional_digest(
     }
 }
 
-fn verify_root_signature(
-    root: &ReleaseRootKeyV2,
-    signature: ManifestDomainSignatureV2,
-    expected_domain_tag: u16,
-    expected_domain: &[u8],
-    digest: Digest32V2,
-    at_unix_ms: u64,
-) -> Result<(), DeploymentControlErrorV2> {
-    if at_unix_ms < root.not_before_unix_ms || at_unix_ms > root.not_after_unix_ms {
-        return Err(DeploymentControlErrorV2::InvalidSecurityStateManifest);
-    }
-    verify_domain_signature(
-        &VerifyingKey::from_bytes(&root.public_key)
-            .map_err(|_| DeploymentControlErrorV2::InvalidSecurityStateManifest)?,
-        root.key_id,
-        root.key_epoch,
-        signature,
-        expected_domain_tag,
-        expected_domain,
-        digest,
-    )
-}
-
 #[allow(clippy::too_many_arguments)]
 fn verify_domain_signature(
     verifying_key: &VerifyingKey,
@@ -1021,24 +934,4 @@ fn domain_signature_input(tag: u16, domain: &[u8], digest: Digest32V2) -> [u8; 3
     hash.update(domain);
     hash.update(digest.as_bytes());
     hash.finalize().into()
-}
-
-pub(crate) fn manifest_component_binding_digest(
-    component: ManifestComponentRefV2,
-    authorization_id: Digest32V2,
-    manifest_payload_digest: Digest32V2,
-) -> Result<Digest32V2, DeploymentControlErrorV2> {
-    let mut encoder = minicbor::Encoder::new(Vec::new());
-    encoder
-        .array(3)
-        .map_err(|_| DeploymentControlErrorV2::InvalidSecurityStateManifest)?;
-    encode_component_ref(&mut encoder, component)?;
-    encoder
-        .bytes(authorization_id.as_bytes())
-        .and_then(|encoder| encoder.bytes(manifest_payload_digest.as_bytes()))
-        .map_err(|_| DeploymentControlErrorV2::InvalidSecurityStateManifest)?;
-    Ok(hash_domain(
-        b"savana.manifest-component.v2.binding\0",
-        &encoder.into_writer(),
-    ))
 }

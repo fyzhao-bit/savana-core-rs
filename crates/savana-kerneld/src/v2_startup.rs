@@ -412,8 +412,6 @@ mod native {
     }
 
     struct KernelKeyMaterialV2 {
-        #[cfg(all(target_os = "linux", not(feature = "linux-file-backed-integration")))]
-        tpm_enrollment: savana_platform_identity::TpmEnrollmentV3,
         kernel_approval: Option<KernelApprovalMaterialV04>,
         boot_id: [u8; 32],
         agent_client_public_key: [u8; 32],
@@ -737,13 +735,7 @@ mod native {
         )
         .map_err(|_| StableCode::KernelUnavailable)?;
         #[cfg(all(target_os = "linux", not(feature = "linux-file-backed-integration")))]
-        let vault_anchor = crate::tpm_anchor_v3::TpmAnchorV3::open(
-            keys.tpm_enrollment.clone(),
-            savana_platform_identity::TpmStoreV3::Vault,
-            startup.installation_id(),
-            runtime_material.vault_store_id,
-        )
-        .map_err(|_| StableCode::KernelUnavailable)?;
+        let vault_anchor = crate::native_anchor::NativeRollbackAnchorV2::open()?;
         #[cfg(any(target_os = "macos", feature = "linux-file-backed-integration"))]
         let vault_anchor = PosixAuthenticatedAnchorFileV2::new(
             runtime_material.vault_rollback_anchor_path,
@@ -786,13 +778,7 @@ mod native {
         )
         .map_err(|_| StableCode::KernelUnavailable)?;
         #[cfg(all(target_os = "linux", not(feature = "linux-file-backed-integration")))]
-        let agent_anchor = crate::tpm_anchor_v3::TpmAnchorV3::open(
-            keys.tpm_enrollment.clone(),
-            savana_platform_identity::TpmStoreV3::Agent,
-            startup.installation_id(),
-            runtime_material.agent_authority_store_id,
-        )
-        .map_err(|_| StableCode::KernelUnavailable)?;
+        let agent_anchor = crate::native_anchor::NativeRollbackAnchorV2::open()?;
         #[cfg(any(target_os = "macos", feature = "linux-file-backed-integration"))]
         let agent_anchor = PosixAuthenticatedAnchorFileV2::new(
             runtime_material.agent_authority_rollback_anchor_path,
@@ -818,13 +804,7 @@ mod native {
         )
         .map_err(|_| StableCode::KernelUnavailable)?;
         #[cfg(all(target_os = "linux", not(feature = "linux-file-backed-integration")))]
-        let g4_anchor = crate::tpm_anchor_v3::TpmAnchorV3::open(
-            keys.tpm_enrollment.clone(),
-            savana_platform_identity::TpmStoreV3::G4,
-            startup.installation_id(),
-            runtime_material.g4_store_id,
-        )
-        .map_err(|_| StableCode::KernelUnavailable)?;
+        let g4_anchor = crate::native_anchor::NativeRollbackAnchorV2::open()?;
         #[cfg(any(target_os = "macos", feature = "linux-file-backed-integration"))]
         let g4_anchor = PosixAuthenticatedAnchorFileV2::new(
             runtime_material.g4_rollback_anchor_path,
@@ -944,13 +924,7 @@ mod native {
             )
             .map_err(|_| StableCode::KernelUnavailable)?;
             #[cfg(all(target_os = "linux", not(feature = "linux-file-backed-integration")))]
-            let anchor = crate::tpm_anchor_v3::TpmAnchorV3::open(
-                keys.tpm_enrollment.clone(),
-                savana_platform_identity::TpmStoreV3::Connector,
-                startup.installation_id(),
-                connector_store_id,
-            )
-            .map_err(|_| StableCode::KernelUnavailable)?;
+            let anchor = crate::native_anchor::NativeRollbackAnchorV2::open()?;
             #[cfg(any(target_os = "macos", feature = "linux-file-backed-integration"))]
             let anchor = PosixAuthenticatedAnchorFileV2::new(
                 _anchor_path,
@@ -2796,8 +2770,6 @@ mod native {
             return Err(StableCode::KernelUnavailable);
         }
         Ok(KernelKeyMaterialV2 {
-            #[cfg(all(target_os = "linux", not(feature = "linux-file-backed-integration")))]
-            tpm_enrollment: load_tpm_enrollment_v3(startup)?,
             kernel_approval: None,
             boot_id: read_native_credential(KERNELD_BOOT_ID_CREDENTIAL_V2)?,
             agent_client_public_key,
@@ -3629,35 +3601,6 @@ mod native {
             )
             .map(Zeroizing::new)
         }
-    }
-
-    #[cfg(all(target_os = "linux", not(feature = "linux-file-backed-integration")))]
-    fn load_tpm_enrollment_v3(
-        startup: &VerifiedDaemonStartupV2,
-    ) -> Result<savana_platform_identity::TpmEnrollmentV3, StableCode> {
-        let root = read_native_credential("tpm-installer-v3.pub")?;
-        let bytes = savana_platform_identity::read_linux_kerneld_credential_v3(
-            "tpm-enrollment-v3.bin",
-            2048,
-        )
-        .map_err(|_| StableCode::KernelUnavailable)?;
-        let enrollment = savana_platform_identity::TpmEnrollmentV3::verify(
-            &bytes,
-            root,
-            current_unix_millis()?.get() / 1000,
-        )
-        .map_err(|_| StableCode::KernelUnavailable)?;
-        if enrollment.signing_binding().installation_id() != *startup.installation_id().as_bytes() {
-            return Err(StableCode::KernelUnavailable);
-        }
-        let identity = enrollment.kernel_identity();
-        savana_platform_identity::pin_current_linux_service_v2(
-            identity.uid(),
-            identity.gid(),
-            identity.executable_digest(),
-        )
-        .map_err(|_| StableCode::KernelUnavailable)?;
-        Ok(enrollment)
     }
 
     fn read_exact_key(path: &Path, mode: u32) -> Result<[u8; 32], StableCode> {

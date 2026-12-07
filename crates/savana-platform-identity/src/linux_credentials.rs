@@ -1,11 +1,40 @@
 //! Accept systemd's exact per-UID read-only ACL, or its ownership fallback only
 //! on a read-only mount. Never relax credentials to arbitrary group/world read.
-use crate::TpmSignatureErrorV3 as Error;
-use rustix::fs::{fgetxattr, fstatvfs, openat, Mode, OFlags, StatVfsMountFlags};
+use rustix::fs::{fgetxattr, fstatvfs, open, openat, Mode, OFlags, StatVfsMountFlags};
 use std::fs::File;
 use std::io::Read;
 use std::os::unix::fs::MetadataExt;
 use zeroize::Zeroizing;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum LinuxCredentialErrorV2 {
+    #[error("malformed credential request")]
+    Malformed,
+    #[error("service credential unavailable")]
+    Unavailable,
+}
+use LinuxCredentialErrorV2 as Error;
+
+/// Walk from `/` without following symlinks; every component must be a
+/// root-owned directory nobody else can write.
+fn root_dir(path: &str) -> Result<File, Error> {
+    let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC | OFlags::NOFOLLOW;
+    let mut directory =
+        File::from(open("/", flags, Mode::empty()).map_err(|_| Error::Unavailable)?);
+    for part in path.split('/').filter(|p| !p.is_empty()) {
+        if part == "." || part == ".." {
+            return Err(Error::Malformed);
+        }
+        directory = File::from(
+            openat(&directory, part, flags, Mode::empty()).map_err(|_| Error::Unavailable)?,
+        );
+        let meta = directory.metadata().map_err(|_| Error::Unavailable)?;
+        if meta.uid() != 0 || meta.gid() != 0 || meta.mode() & 0o022 != 0 {
+            return Err(Error::Unavailable);
+        }
+    }
+    Ok(directory)
+}
 
 /// Closed unit names: callers cannot redirect credential lookup with an
 /// environment variable, arbitrary pathname or attacker-selected unit string.
@@ -93,7 +122,7 @@ fn check(file: &File, directory: bool, maximum: u64) -> Result<(), Error> {
     Err(Error::Unavailable)
 }
 fn directory(service: LinuxCredentialServiceV2) -> Result<File, Error> {
-    let parent = crate::linux_tpm_journal::root_dir("/run/credentials")?;
+    let parent = root_dir("/run/credentials")?;
     let dir = File::from(
         openat(
             &parent,
@@ -113,7 +142,6 @@ pub fn read_linux_kerneld_credential_v3(
     name: &str,
     maximum: usize,
 ) -> Result<Zeroizing<Vec<u8>>, Error> {
-    // Retain the V3 TPM credential interface's original narrower bound.
     if maximum > 2048 {
         return Err(Error::Malformed);
     }

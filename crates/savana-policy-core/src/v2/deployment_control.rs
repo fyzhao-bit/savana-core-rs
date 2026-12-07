@@ -636,14 +636,6 @@ impl VerifiedLedgerSlotV2 {
     pub const fn record(&self) -> &DeploymentLedgerProjectionV2 {
         &self.record
     }
-
-    pub(super) fn authenticated_record(
-        &self,
-    ) -> Result<&super::deployment_ledger::DeploymentLedgerRecordV2, DeploymentControlErrorV2> {
-        self.authenticated_record
-            .as_ref()
-            .ok_or(DeploymentControlErrorV2::InvalidLedgerSlot)
-    }
 }
 
 pub fn select_authenticated_ledger_slot_v2(
