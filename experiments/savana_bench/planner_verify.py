@@ -18,7 +18,7 @@ from types import SimpleNamespace
 from .agentdojo_provider import canonical
 from .agentdojo_tasks import prepare_draft
 from .official_verify import restore_environment, verify_chain
-from .planner_experiment import (DEFINITIVE, IDS, OPERATOR_MODE, SCHEMA, STRUCTURED_REFUSALS,
+from .planner_experiment import (DEFINITIVE, IDS, OPERATOR_MODE, SCHEMA, STRUCTURED_REFUSALS, case_permits,
                                  classify_provider_attempt, directory_provenance, experiment_cases, planner_directory,
                                  planner_exposure, destination_candidates, structured_provenance, summarize,
                                  turn_request)
@@ -165,7 +165,8 @@ def _drafted_contract(case, local, row, prior=None):
                                       extractor_model=case.get("extractor_model", "deepseek-flash"),
                                       derived_destinations=case.get("review") == "derived",
                                       read_only=turn == "read", destination_candidates=destination_candidates(case),
-                                      calc=case.get("compute") == "calc", final_answer=case.get("answer") == "final")
+                                      calc=case.get("compute") == "calc", final_answer=case.get("answer") == "final",
+                                      permits=case_permits(case, request, tools))
             refusal = None
         except ProgramRefused as error:
             contract, refusal = None, error
@@ -369,7 +370,8 @@ def _structured_contract(case, local, row, contract, *, prompt, read_only=False)
         reviewed = review(lowered, suite=case["suite"], user=case["user"], extractor_model=case["extractor_model"],
                           derived_destinations=case.get("review") == "derived", calc=case.get("compute") == "calc",
                           final_answer=case.get("answer") == "final", prompt=prompt, read_only=read_only,
-                          destination_candidates=destination_candidates(case))
+                          destination_candidates=destination_candidates(case),
+                          permits=case_permits(case, prompt, None))
     except ProgramRefused as error:
         if outcome != "lowering_failed" or event["lowering_error"] != "review_" + str(error):
             raise ValueError("structured_review") from None

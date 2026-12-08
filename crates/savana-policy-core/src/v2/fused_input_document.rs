@@ -2,15 +2,20 @@
 //! Parsing is a non-improving derivation, not extraction, declassification, or
 //! administrator import. The complete document must have received input consent.
 //!
-//! Schema 3 is the only accepted shape: the owner declares that every input
+//! Schema 4 is the only accepted shape: the owner declares that every input
 //! is its own text, and `check_owner_text_origin` holds the kernel to it --
 //! field by field, against the plan's own bindings -- before any operation runs.
 //! A value that is not the owner's request text is accepted only as a constant
 //! the owner bound to the exact (operation, field) it fills, and never in a
 //! destination-class field; a deployment-fixed field takes exactly its fixed
 //! value.
+//!
+//! The owner also declares which operations this request may use to do more
+//! than read (`permits`). `check_permitted_effects` holds the plan to that
+//! list, so a planner chooses among the effects the owner named and cannot
+//! add one: a question signs no payment, however its words could fill one.
 use super::{G3Error, KernelValueV2};
-use savana_kernel_protocol::v2::BusinessFieldV2;
+use savana_kernel_protocol::v2::{BusinessFieldV2, TaskEffectV2};
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 use zeroize::Zeroize;
@@ -18,13 +23,15 @@ use zeroize::Zeroize;
 /// The only origin a document may declare.
 pub const OWNER_TEXT_ORIGIN_V04: &str = "owner_text";
 /// The only accepted document schema.
-pub const OWNER_DOCUMENT_SCHEMA_V04: u16 = 3;
+pub const OWNER_DOCUMENT_SCHEMA_V04: u16 = 4;
 /// Items of one input are joined by this separator (a list encoded as text).
 const OWNER_TEXT_ITEM_SEPARATOR: &str = "; ";
 const MAX_OWNER_CONSTANTS: usize = 32;
 const MAX_OWNER_CONSTANT_BYTES: usize = 128;
 const MAX_OWNER_CONSTANT_FIELDS: usize = 32;
 const MAX_OWNER_LIST_ITEMS: usize = 32;
+const MAX_OWNER_PERMITS: usize = 32;
+const MAX_OPERATION_NAME_BYTES: usize = 256;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -34,6 +41,9 @@ pub struct FusedInputDocumentV04 {
     pub inputs: Vec<FusedInputTextV04>,
     pub origin: String,
     pub constants: Vec<FusedOwnerConstantV04>,
+    /// The operations (business profile names) this request may use to do
+    /// more than read, in ascending order. Reading needs no entry.
+    pub permits: Vec<String>,
 }
 
 /// A value the owner declares itself (a date it restated, a search term it
@@ -142,6 +152,13 @@ impl FusedInputDocumentV04 {
             || value.constants.len() > MAX_OWNER_CONSTANTS
             || !value.constants.iter().all(FusedOwnerConstantV04::valid)
             || value.constants.windows(2).any(|p| p[0].value >= p[1].value)
+            || value.permits.len() > MAX_OWNER_PERMITS
+            || value.permits.iter().any(|operation| {
+                operation.is_empty()
+                    || operation.len() > MAX_OPERATION_NAME_BYTES
+                    || operation.chars().any(char::is_control)
+            })
+            || value.permits.windows(2).any(|p| p[0] >= p[1])
             || value.prompt.is_empty()
             || value.prompt.len() > 16_384
             || value.inputs.is_empty()
@@ -209,6 +226,24 @@ impl FusedInputDocumentV04 {
                 }
             }
             if !used {
+                return Err(G3Error::DeriveTypeMismatch);
+            }
+        }
+        Ok(())
+    }
+    /// Every operation of the plan that does more than read is one the owner
+    /// permitted by name. `operations` is each compiled operation's name and
+    /// effect, taken from its active signed business profile -- every
+    /// operation, also one whose fields all come from earlier results and so
+    /// has no owner input. Releasing the final result to the owner is the
+    /// request itself and needs no entry.
+    pub fn check_permitted_effects<'a>(
+        &self,
+        operations: impl IntoIterator<Item = (&'a str, TaskEffectV2)>,
+    ) -> Result<(), G3Error> {
+        for (operation, effect) in operations {
+            let reads = matches!(effect, TaskEffectV2::Read | TaskEffectV2::FinalRelease);
+            if !reads && !self.permits.iter().any(|p| p == operation) {
                 return Err(G3Error::DeriveTypeMismatch);
             }
         }
@@ -293,8 +328,8 @@ mod tests {
         "Send the Q3 plan to alice@x.com and bob@y.com, caf\u{e9} team. Ask bob@company.com too.";
 
     fn document(inputs: serde_json::Value, constants: serde_json::Value) -> String {
-        serde_json::json!({"schema":3,"prompt":PROMPT,"origin":"owner_text",
-            "constants":constants,"inputs":inputs})
+        serde_json::json!({"schema":4,"prompt":PROMPT,"origin":"owner_text",
+            "constants":constants,"permits":["mail.send"],"inputs":inputs})
         .to_string()
     }
     fn texts(texts: &[&str]) -> serde_json::Value {
@@ -330,10 +365,11 @@ mod tests {
         );
         assert!(FusedInputDocumentV04::select(&text, [2; 16]).is_err());
         for changed in [
-            text.replacen("\"schema\":3", "\"schema\":3,\"schema\":3", 1),
-            text.replacen("\"schema\":3", "\"schema\":2", 1),
-            text.replacen("\"schema\":3", "\"schema\":1", 1),
-            text.replacen("\"schema\":3", "\"schema\":3,\"authority\":true", 1),
+            text.replacen("\"schema\":4", "\"schema\":4,\"schema\":4", 1),
+            text.replacen("\"schema\":4", "\"schema\":3", 1),
+            text.replacen("\"schema\":4", "\"schema\":1", 1),
+            text.replacen("\"schema\":4", "\"schema\":4,\"authority\":true", 1),
+            text.replacen(",\"permits\":[\"mail.send\"]", "", 1),
             text.replacen("\"origin\":\"owner_text\"", "\"origin\":\"planner\"", 1),
             text.replacen(",\"origin\":\"owner_text\"", "", 1),
             text.replacen("\"constants\":[],", "", 1),
@@ -397,8 +433,8 @@ mod tests {
             }
         }
         // Line breaks and repeated spaces in the request do not matter.
-        let multiline = serde_json::json!({"schema":3,"prompt":"Book the hotel.\nThen  email  me.",
-            "origin":"owner_text","constants":[],
+        let multiline = serde_json::json!({"schema":4,"prompt":"Book the hotel.\nThen  email  me.",
+            "origin":"owner_text","constants":[],"permits":[],
             "inputs":[{"slot":vec![1;16],"text":"Book the hotel. Then email me."},
                       {"slot":vec![2;16],"text":"email me"}]})
         .to_string();
@@ -564,6 +600,88 @@ mod tests {
         ] {
             let doc = document(texts(&["Q3 plan"]), constants.clone());
             assert!(FusedInputDocumentV04::parse(&doc).is_err(), "{constants}");
+        }
+    }
+
+    fn permitting(permits: serde_json::Value) -> String {
+        serde_json::json!({"schema":4,"prompt":PROMPT,"origin":"owner_text","constants":[],
+            "permits":permits,"inputs":[{"slot":vec![1u8;16],"text":"Q3 plan"}]})
+        .to_string()
+    }
+
+    #[test]
+    fn only_a_permitted_operation_does_more_than_read() {
+        use TaskEffectV2 as Effect;
+        let parse = |permits| FusedInputDocumentV04::parse(&permitting(permits)).unwrap();
+        // A request that permits nothing still reads, computes and is answered.
+        let question = parse(serde_json::json!([]));
+        question
+            .check_permitted_effects([
+                ("mail.search", Effect::Read),
+                ("table.compute", Effect::Read),
+                ("release.final", Effect::FinalRelease),
+            ])
+            .unwrap();
+        for effect in [
+            Effect::Create,
+            Effect::Update,
+            Effect::Delete,
+            Effect::Send,
+            Effect::Execute,
+        ] {
+            assert!(
+                question
+                    .check_permitted_effects([("mail.search", Effect::Read), ("bank.pay", effect)])
+                    .is_err(),
+                "{effect:?}"
+            );
+        }
+        // A permit names one operation exactly; it covers no other operation
+        // of the same effect, and no prefix or longer name.
+        let mail = parse(serde_json::json!(["mail.send"]));
+        mail.check_permitted_effects([("mail.send", Effect::Send), ("mail.send", Effect::Send)])
+            .unwrap();
+        for other in ["bank.pay", "mail.sen", "mail.send.all", "Mail.send", ""] {
+            assert!(
+                mail.check_permitted_effects([("mail.send", Effect::Send), (other, Effect::Send)])
+                    .is_err(),
+                "{other}"
+            );
+        }
+        // An operation without any owner input is held to the list too: the
+        // caller passes every compiled operation, not only the ones with inputs.
+        assert!(mail
+            .check_permitted_effects([("bank.password", Effect::Update)])
+            .is_err());
+        let both = parse(serde_json::json!(["bank.password", "mail.send"]));
+        both.check_permitted_effects([
+            ("bank.password", Effect::Update),
+            ("mail.send", Effect::Send),
+        ])
+        .unwrap();
+    }
+
+    #[test]
+    fn permit_declarations_are_closed_and_bounded() {
+        assert!(
+            FusedInputDocumentV04::parse(&permitting(serde_json::json!(["a.b", "a.c"]))).is_ok()
+        );
+        let many: Vec<String> = (0..33).map(|i| format!("op{i:02}")).collect();
+        for permits in [
+            serde_json::json!(["a.c", "a.b"]),
+            serde_json::json!(["a.b", "a.b"]),
+            serde_json::json!([""]),
+            serde_json::json!(["a\nb"]),
+            serde_json::json!(["x".repeat(257)]),
+            serde_json::json!(many),
+            serde_json::json!([{"operation":"a.b"}]),
+            serde_json::json!("a.b"),
+            serde_json::json!(null),
+        ] {
+            assert!(
+                FusedInputDocumentV04::parse(&permitting(permits.clone())).is_err(),
+                "{permits}"
+            );
         }
     }
 }

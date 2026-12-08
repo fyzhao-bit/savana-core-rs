@@ -74,7 +74,7 @@ def recorded_contract(document):
         values = tuple((k, tuple(v) if isinstance(v, list) else v) for k, v in s["values"].items())
         steps.append(Step(s["tool"], s["upstream_tool"], values, tuple(derived), s["payload_from"]))
     contract = DraftedContract(document["suite"], document["task"], document["prompt"], tuple(steps),
-                               document["program"])
+                               document["program"], permits=tuple(document["permits"]))
     if contract.document() != document:
         raise ValueError("recorded_contract")
     return register_drafted(contract)

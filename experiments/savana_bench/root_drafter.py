@@ -271,6 +271,9 @@ REFUSAL_HINTS = {
                       "information, return the same program unchanged."),
     "read_turn_writes": ("This turn only reads: the owner has not seen the instructions yet. Remove every step "
                          "that changes anything and give the instructions, word for word, as the answer."),
+    "undeclared_effect": ("The owner did not permit this request to use that operation: the request does not ask "
+                          "for that kind of action. Remove the step, or use an operation that does what the "
+                          "request asks."),
 }
 
 

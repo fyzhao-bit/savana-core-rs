@@ -172,7 +172,7 @@ are bounded (at most 32, each a trimmed control text) and an empty list means
 exactly "no one" (an event without participants), never a default. A
 destination list commits to its canonical JSON array under its own digest
 domain (`..._LIST_V2_SCHEMA1`), so no list can collide with a single text. A
-literal list reaches the kernel as typed items in the schema-3 owner document
+literal list reaches the kernel as typed items in the schema-4 owner document
 (`{"slot", "text": "", "items": [...]}`); `check_owner_text_origin` holds every
 item to the owner-text rule by itself (an item is never split again), and the
 selected value is a kernel list, which G4 types against the field (a list never

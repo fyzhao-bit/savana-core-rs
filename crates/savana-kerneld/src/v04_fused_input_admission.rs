@@ -80,6 +80,9 @@ impl KernelAgentAuthorityV2 {
             // Where the plan puts each owner input: a field of an operation's
             // active signed business profile (never a name the document gives).
             let mut placed = Vec::new();
+            // What each operation does, by the same signed profile: every
+            // operation, also one that takes no owner input at all.
+            let mut effects = Vec::new();
             for operation in active.compiled().operations() {
                 let profile = p
                     .active_tools
@@ -95,6 +98,7 @@ impl KernelAgentAuthorityV2 {
                     .unsigned()
                     .require_business_profile()
                     .map_err(|_| KernelAgentAuthorityErrorV2::BindingMismatch)?;
+                effects.push((profile.operation(), profile.effect()));
                 for binding in operation.bindings.iter().filter(|b| b.result_of.is_none()) {
                     let field = profile
                         .fields()
@@ -108,6 +112,11 @@ impl KernelAgentAuthorityV2 {
                     });
                 }
             }
+            // The plan does more than read only through operations the owner
+            // permitted by name: a planner cannot add an effect to a request.
+            document
+                .check_permitted_effects(effects)
+                .map_err(|_| KernelAgentAuthorityErrorV2::BindingMismatch)?;
             // Every input is the owner's own text for every field it fills, or
             // a constant the owner bound to that field (never a destination):
             // hold that before any input is pinned or any operation runs.
@@ -250,7 +259,7 @@ mod tests {
 
     fn owner(prompt: &str) -> KernelValueV2 {
         KernelValueV2::text(
-            serde_json::json!({"schema":3,"prompt":prompt,"origin":"owner_text",
+            serde_json::json!({"schema":4,"prompt":prompt,"origin":"owner_text","permits":[],
             "constants":[{"value":"2024-05-26","fields":[{"operation":"calendar.day","field":"day"}]}],
             "inputs":[{"slot":vec![1u8;16],"text":"2024-05-26"}]})
             .to_string(),

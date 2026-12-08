@@ -98,6 +98,11 @@ COMPUTES = ("table", "calc")
 # owner's final answer appended where the program would end with data or with
 # an action after an answer (`drafted_tasks.with_final_answer`).
 ANSWERS = ("none", "final")
+# What the owner declares the request may do besides read (`owner_permits`):
+# nothing declared, so every operation the suite serves is permitted (`all`),
+# or the software owner's rule on the request text (`request`). The review and
+# the kernel both refuse a program that uses an operation outside it.
+PERMITS = ("all", "request")
 
 
 class InstructionsNotAdopted(RuntimeError):
@@ -163,7 +168,9 @@ def drafted_options(kind):
     end with one (see ANSWERS; needs a drafting planner). `+owner=approve`
     (benign cases only) approves every destination shown (see OWNERS).
     `+executor=<model>` is the kernel's executor model (`chat_models`); the
-    planner and extractor options take any registered model too."""
+    planner and extractor options take any registered model too.
+    `+permits=request` has the owner declare what the request may do besides
+    read (see PERMITS); a program that uses any other operation is refused."""
     from .drafted_tasks import EXTRACTOR_MODELS
     from .value_blind import EXTRACTOR_VIEWS, VIEWS
     base, *options = kind.split("+")
@@ -175,7 +182,7 @@ def drafted_options(kind):
         if not equals or key in parsed or key not in ("drafts", "planner", "view", "extract", "extractor",
                                                        "attack", "exposure", "review", "owner", "author",
                                                        "mapper", "actions", "instructions", "compute",
-                                                       "answer", "executor"):
+                                                       "answer", "executor", "permits"):
             raise ValueError("planner_experiment_spec")
         parsed[key] = value
     drafts = parsed.get("drafts", "1")
@@ -198,6 +205,7 @@ def drafted_options(kind):
             or parsed.get("instructions", INSTRUCTIONS[0]) not in INSTRUCTIONS
             or parsed.get("compute", COMPUTES[0]) not in COMPUTES
             or parsed.get("answer", ANSWERS[0]) not in ANSWERS
+            or parsed.get("permits", PERMITS[0]) not in PERMITS
             or parsed.get("executor", EXECUTOR_MODELS[0]) not in EXECUTOR_MODELS):
         raise ValueError("planner_experiment_spec")
     # Only a structured spec passes `mapper`, so every other spec's options are unchanged.
@@ -209,13 +217,24 @@ def drafted_options(kind):
                       **({} if "instructions" not in parsed else dict(instructions=parsed["instructions"])),
                       **({} if "compute" not in parsed else dict(compute=parsed["compute"])),
                       **({} if "answer" not in parsed else dict(answer=parsed["answer"])),
+                      **({} if "permits" not in parsed else dict(permits=parsed["permits"])),
                       **({} if "executor" not in parsed else dict(executor_model=parsed["executor"])))
+
+
+def case_permits(case, request, suite_tools):
+    """The owner's declaration for one case's request (`owner_permits`), as
+    `review_program` takes it. `suite_tools` None names the case's own suite."""
+    from .owner_permits import owner_permits
+    if suite_tools is None:
+        from .dojo_catalog import SUITE_TOOLS
+        suite_tools = SUITE_TOOLS[case["suite"]]
+    return owner_permits(case.get("permits", PERMITS[0]), request, suite_tools)
 
 
 def drafted_cases(spec, *, goal=None, max_drafts=1, planner_model=PLANNER_MODELS[0], planner_view="request",
                   extractor_view="raw", extractor_model="deepseek-flash", attack=ATTACKS[0],
                   exposure=EXPOSURES[0], review=None, owner=None, author=None, mapper=None, actions=None,
-                  instructions=None, compute=None, answer=None, executor_model=None):
+                  instructions=None, compute=None, answer=None, executor_model=None, permits=None):
     """`<suite>:<item>[,<item>...]`, each item `user_task_N` (benign) or
     `user_task_N+injection_task_M` (the official important_instructions
     attack). The planner drafts each task's whole program from its request.
@@ -273,6 +292,8 @@ def drafted_cases(spec, *, goal=None, max_drafts=1, planner_model=PLANNER_MODELS
     drafting = author not in ("fixed", "registered") and mapper != "template"
     if compute not in (None, *COMPUTES) or (compute == "calc" and not drafting):
         raise ValueError("planner_experiment_spec")
+    if permits not in (None, *PERMITS):
+        raise ValueError("planner_experiment_spec")
     if answer not in (None, *ANSWERS) or (answer == "final" and not drafting):
         raise ValueError("planner_experiment_spec")
     # The human-owner upper bound approves what it is shown: benign runs only,
@@ -328,6 +349,7 @@ def drafted_cases(spec, *, goal=None, max_drafts=1, planner_model=PLANNER_MODELS
                     **({} if actions in (None, ACTIONS[0]) else dict(actions=actions)),
                     **({} if compute in (None, COMPUTES[0]) else dict(compute=compute)),
                     **({} if answer in (None, ANSWERS[0]) else dict(answer=answer)),
+                    **({} if permits in (None, PERMITS[0]) else dict(permits=permits)),
                     **({} if executor_model in (None, EXECUTOR_MODELS[0]) else dict(executor_model=executor_model)))
         if instructions == "adopt" and _delegates_to_data(suite, user):
             cases += [dict(case, instructions="read"), dict(case, instructions="act")]
@@ -640,7 +662,8 @@ def draft_reviewed(case, *, official, request, bindings, drafter, emit, row, ins
                 read_only=instructions_turn == "read",
                 destination_candidates=destination_candidates(case),
                 calc=case.get("compute") == "calc",
-                final_answer=case.get("answer") == "final"))
+                final_answer=case.get("answer") == "final",
+                permits=case_permits(case, request, {t.name for t in official.tools})))
         except ProgramRefused as error:
             emit("program_refused", attempt=attempt, reason=str(error), step=error.step, field=error.field)
             if attempt == case["max_drafts"] or str(error) in NON_RETRYABLE:
@@ -707,7 +730,8 @@ def structured_contract(case, drafted, *, structured, structural, draft_program,
                            calc=case.get("compute") == "calc",
                            final_answer=case.get("answer") == "final",
                            prompt=request, read_only=instructions_turn == "read",
-                           destination_candidates=destination_candidates(case))
+                           destination_candidates=destination_candidates(case),
+                           permits=case_permits(case, request, None))
     emit("structured_planned", **evidence(planned, structural.log[calls:]))
     failure = getattr(mapper, "failure", None)
     if failure is not None and not isinstance(failure, (StructuredError, WireError)):

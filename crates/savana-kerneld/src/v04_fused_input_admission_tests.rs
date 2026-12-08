@@ -2,7 +2,7 @@
 fn owner_document_fixture(extra: bool, wrong_control: bool, untrusted: bool)
     -> PlannerAuthorityFixtureV2 {
     owner_document_fixture_with(extra,wrong_control,untrusted,
-        |inputs| serde_json::json!({"schema":3,"prompt":"send the private payload to A or B for Alice",
+        |inputs| serde_json::json!({"schema":4,"prompt":"send the private payload to A or B for Alice",
             "origin":"owner_text","constants":[],"inputs":inputs}))
 }
 
@@ -16,7 +16,12 @@ fn owner_document_fixture_with(extra: bool, wrong_control: bool, untrusted: bool
         serde_json::json!({"slot":vec![2;16],"text":if wrong_control {"B"}else{"A"}}),
         serde_json::json!({"slot":vec![3;16],"text":"Alice"})];
     if extra { inputs.push(serde_json::json!({"slot":vec![4;16],"text":"extra"})); }
-    let value=KernelValueV2::text(document(inputs).to_string()).unwrap();
+    let mut document=document(inputs);
+    if document.get("permits").is_none() {
+        // Unless a test says otherwise, the owner permits the plan's one operation.
+        document["permits"]=serde_json::json!([fixture_operation(&f)]);
+    }
+    let value=KernelValueV2::text(document.to_string()).unwrap();
     let s=&f.authority.sessions[0];
     let context=ProvenanceContextV2::from_authenticated_runtime(s.producer_identity,s.durable_run_id,
         s.active_state_manifest_digest,UnixMillisV2::new(200),UnixMillisV2::new(1000)).unwrap();
@@ -28,6 +33,11 @@ fn owner_document_fixture_with(extra: bool, wrong_control: bool, untrusted: bool
     f.authority.sessions[0].initial_value=handle;
     f.authority.sessions[0].owner_input_value=Some(handle);
     f
+}
+
+fn fixture_operation(f:&PlannerAuthorityFixtureV2) -> String {
+    f.authority.policy.as_ref().unwrap().active_tools.records()[0]
+        .descriptor().unsigned().require_business_profile().unwrap().operation().to_owned()
 }
 
 fn review_proof(f:&PlannerAuthorityFixtureV2, marker:u8)
@@ -171,7 +181,7 @@ fn owner_inputs_must_be_owner_text_or_a_bound_constant_before_anything_is_pinned
     let operation=|f:&PlannerAuthorityFixtureV2| f.authority.policy.as_ref().unwrap().active_tools.records()[0]
         .descriptor().unsigned().require_business_profile().unwrap().operation().to_owned();
     let document=|prompt:&'static str,constants:Vec<(&'static str,&'static str)>,op:String| move |inputs|
-        serde_json::json!({"schema":3,"prompt":prompt,"inputs":inputs,"origin":"owner_text",
+        serde_json::json!({"schema":4,"prompt":prompt,"inputs":inputs,"origin":"owner_text",
             "constants":constants.iter().map(|(value,field)| serde_json::json!({"value":value,
                 "fields":[{"operation":op,"field":field}]})).collect::<Vec<_>>()});
     let op=operation(&owner_document_fixture(false,false,false));
@@ -206,6 +216,46 @@ fn owner_inputs_must_be_owner_text_or_a_bound_constant_before_anything_is_pinned
         assert!(matches!(f.authority.prepare_owner_execution_review_v04(&review_proof(&f,79),*task.as_bytes(),
             *root.as_bytes(),&mut f.values,UnixMillisV2::new(203)),Err(KernelAgentAuthorityErrorV2::BindingMismatch)),
             "refused {n}");
+        assert_eq!(disk(&f),before);
+        assert!(!f.authority.policy.as_ref().unwrap().durable.fused_inputs_pinned_v04(task).unwrap());
+    }
+}
+
+#[test]
+fn a_plan_does_more_than_read_only_through_operations_the_owner_permitted() {
+    // The plan's one operation sends. Its inputs are all the owner's own
+    // words, so only the owner's list of permitted operations can refuse it.
+    let op=fixture_operation(&owner_document_fixture(false,false,false));
+    let document=|permits:Vec<String>| move |inputs| serde_json::json!({"schema":4,
+        "prompt":"send the private payload to A or B for Alice","origin":"owner_text","constants":[],
+        "permits":permits,"inputs":inputs});
+    let mut with_another=vec![op.clone(),String::from("another.operation")];
+    with_another.sort();
+    for (n,permits) in [vec![op.clone()],with_another].into_iter().enumerate() {
+        let mut f=owner_document_fixture_with(false,false,false,document(permits));
+        let task=f.authority.sessions[0].durable_task_id;
+        let root=f.authority.sessions[0].task_authorization_digest.unwrap();
+        f.authority.prepare_owner_execution_review_v04(&review_proof(&f,80),*task.as_bytes(),*root.as_bytes(),
+            &mut f.values,UnixMillisV2::new(203)).unwrap_or_else(|e| panic!("permitted {n}: {e:?}"));
+    }
+    let refused=[
+        // A request that permits nothing, as a question does.
+        vec![],
+        // Another operation, a prefix, a longer name and another case are not this one.
+        vec![String::from("another.operation")],
+        vec![op[..op.len()-1].to_owned()],
+        vec![format!("{op}.more")],
+        vec![op.to_uppercase()],
+    ];
+    for (n,permits) in refused.into_iter().enumerate() {
+        let mut f=owner_document_fixture_with(false,false,false,document(permits));
+        let task=f.authority.sessions[0].durable_task_id;
+        let root=f.authority.sessions[0].task_authorization_digest.unwrap();
+        let before=disk(&f);
+        assert!(matches!(f.authority.prepare_owner_execution_review_v04(&review_proof(&f,81),*task.as_bytes(),
+            *root.as_bytes(),&mut f.values,UnixMillisV2::new(203)),Err(KernelAgentAuthorityErrorV2::BindingMismatch)),
+            "refused {n}");
+        // Nothing was pinned and nothing was written: the refusal precedes every effect.
         assert_eq!(disk(&f),before);
         assert!(!f.authority.policy.as_ref().unwrap().durable.fused_inputs_pinned_v04(task).unwrap());
     }

@@ -94,8 +94,11 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(contract.document()["origin"], "owner_text")
         register_drafted(contract)
         document = json.loads(owner_document(contract))
-        self.assertEqual(document["schema"], 3)
+        self.assertEqual(document["schema"], 4)
         self.assertEqual(document["origin"], "owner_text")
+        # No declaration was made: the owner permits every effect the suite serves.
+        self.assertEqual(document["permits"], list(contract.permits))
+        self.assertIn("dojo.slack.send_channel", document["permits"])
         # Each declared constant is bound to exactly the fields it fills; a
         # deployment-fixed control ("primary", "private-result") is not one.
         self.assertEqual(document["constants"], [

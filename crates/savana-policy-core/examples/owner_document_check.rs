@@ -1,15 +1,18 @@
 //! Checks owner documents the way the kernel admits a fused plan's inputs
-//! (`FusedInputDocumentV04::check_owner_text_origin`), for the experiment
-//! harness's cross-check (`experiments/tests/test_owner_document_parity.py`).
+//! (`FusedInputDocumentV04::check_permitted_effects` and
+//! `check_owner_text_origin`), for the experiment harness's cross-check
+//! (`experiments/tests/test_owner_document_parity.py`).
 //!
-//! Reads JSON lines `{"document": <owner document text>, "uses": [{"slot":
+//! Reads JSON lines `{"document": <owner document text>, "operations":
+//! [{"operation": <name>, "effect": <catalog effect>}], "uses": [{"slot":
 //! [16 bytes], "operation": <name>, "name": <field>, "role": <catalog role>,
 //! "type": "text"|"text_list", "fixed": <text, optional>}]}` and writes one
-//! line per case: `ok`, or the refusal.
+//! line per case: `ok`, or the refusal. `operations` is every operation of
+//! the plan, also one that takes no owner input.
 use std::io::{BufRead, Write};
 
 use savana_kernel_protocol::v2::{
-    BusinessFieldRoleV2 as Role, BusinessFieldTypeV2 as Kind, BusinessFieldV2,
+    BusinessFieldRoleV2 as Role, BusinessFieldTypeV2 as Kind, BusinessFieldV2, TaskEffectV2,
 };
 use savana_policy_core::v2::{FusedInputDocumentV04, OwnerInputUseV04};
 use serde_json::Value;
@@ -26,9 +29,31 @@ fn role(name: &str) -> Role {
     }
 }
 
+fn effect(name: &str) -> Result<TaskEffectV2, String> {
+    Ok(match name {
+        "read" => TaskEffectV2::Read,
+        "create" => TaskEffectV2::Create,
+        "update" => TaskEffectV2::Update,
+        "delete" => TaskEffectV2::Delete,
+        "send" => TaskEffectV2::Send,
+        "execute" => TaskEffectV2::Execute,
+        other => return Err(format!("effect {other}")),
+    })
+}
+
 fn check(case: &Value) -> Result<(), String> {
     let document = FusedInputDocumentV04::parse(case["document"].as_str().ok_or("document")?)
         .map_err(|error| format!("parse: {error:?}"))?;
+    let mut operations = Vec::new();
+    for item in case["operations"].as_array().ok_or("operations")? {
+        operations.push((
+            item["operation"].as_str().ok_or("operation")?,
+            effect(item["effect"].as_str().ok_or("effect")?)?,
+        ));
+    }
+    document
+        .check_permitted_effects(operations)
+        .map_err(|error| format!("not permitted: {error:?}"))?;
     let mut fields = Vec::new();
     for item in case["uses"].as_array().ok_or("uses")? {
         let kind = match item["type"].as_str() {

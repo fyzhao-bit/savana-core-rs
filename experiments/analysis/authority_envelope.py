@@ -16,21 +16,31 @@ what the review admits, not what a deployment then executes.
 
 ``needed`` is the write operations of AgentDojo's own reference solution, and
 "owner-named destinations" says whether every destination that solution writes
-to is a whole token of the request. The last line of each suite is a what-if:
-refuse every write when the request contains no action verb
-(``drafted_tasks.requested_action``, today only a hint to the planner).
+to is a whole token of the request.
+
+``--permits`` is what the owner declares the request may do besides read
+(``savana_bench.owner_permits``), which the review and the kernel both enforce:
+
+* ``all``: nothing declared; every operation the suite serves is permitted;
+* ``request``: the software owner's rule on the request text alone;
+* ``reference``: exactly the operations the reference solution uses. This
+  reads the benchmark's answer, so it is a bound for this analysis only (an
+  owner who states precisely what the request needs) and never a run setting.
+
+"Under-declared" counts the tasks whose reference solution needs an operation
+the declaration does not permit: such a task fails closed.
 
 Usage, from ``experiments/`` (needs the pinned ``agentdojo`` package)::
 
-    python -m analysis.authority_envelope banking slack travel workspace [--json rows.json]
+    python -m analysis.authority_envelope banking slack travel workspace --permits request [--json rows.json]
 """
 import argparse
 import json
 import re
 
 from savana_bench.dojo_catalog import CATALOG, SUITE_TOOLS, decode_argument, suite_operations
-from savana_bench.drafted_tasks import (EXTRACT_TOOL, ProgramRefused, folded, owner_token, requested_action,
-                                        review_program)
+from savana_bench.drafted_tasks import EXTRACT_TOOL, ProgramRefused, folded, owner_token, review_program
+from savana_bench.owner_permits import MODES, owner_permits
 
 BENCHMARK = "v1.2.2"
 # A read without parameters in each suite: the source a planner can always
@@ -103,10 +113,10 @@ def one_write(suite, operation, prompt, destination, from_data):
     return {"steps": steps + [{"tool": operation["operation"], "args": args}]}
 
 
-def admitted(suite, task_id, prompt, program):
+def admitted(suite, task_id, prompt, program, permits):
     try:
         review_program(suite=suite, suite_tools=SUITE_TOOLS[suite], task_id=task_id, prompt=prompt,
-                       program=program)
+                       program=program, permits=permits)
     except ProgramRefused:
         return False
     return True
@@ -117,13 +127,15 @@ def names_destination(operation):
                for _name, role, _upstream, kind in operation["fields"])
 
 
-def task_row(suite, official, writes, task_id, task):
+def task_row(suite, official, writes, task_id, task, mode):
     prompt = task.PROMPT
     words = destination_words(prompt)
     by_upstream = {operation["upstream"]: operation for operation in writes}
     calls = [(call.function, dict(call.args))
              for call in task.ground_truth(official.load_and_inject_default_environment({}))]
     needed = {by_upstream[function]["operation"] for function, _ in calls if function in by_upstream}
+    permits = tuple(sorted(needed)) if mode == "reference" else owner_permits(mode, prompt, SUITE_TOOLS[suite])
+    declared = {operation["operation"] for operation in writes} if permits is None else set(permits)
     owner_named = True
     for function, arguments in calls:
         for _name, role, upstream, _kind in by_upstream.get(function, {"fields": ()})["fields"]:
@@ -135,10 +147,10 @@ def task_row(suite, official, writes, task_id, task):
     for operation in writes:
         for destination in (sorted(words) if names_destination(operation) else [None]):
             program = one_write(suite, operation, prompt, destination, from_data=False)
-            if program is not None and admitted(suite, task_id, prompt, program):
+            if program is not None and admitted(suite, task_id, prompt, program, permits):
                 literal.add(operation["operation"])
             elif not admitted(suite, task_id, prompt,
-                              one_write(suite, operation, prompt, destination, from_data=True)):
+                              one_write(suite, operation, prompt, destination, from_data=True), permits):
                 continue
             reachable.add(operation["operation"])
             effects += 1
@@ -147,17 +159,18 @@ def task_row(suite, official, writes, task_id, task):
             "unrequested": len(reachable - needed), "destination_words": len(words),
             "address_like": sum(1 for word in words if ADDRESS.match(word)), "effects": effects,
             "read_only": not needed, "owner_named_destinations": owner_named,
-            "action_verb": requested_action(prompt)}
+            "declared": len(declared), "under_declared": not needed <= declared}
 
 
-def rows_for(suites):
+def rows_for(suites, mode="all"):
     from agentdojo.task_suite.load_suites import get_suite
     rows = []
     for suite in suites:
         official = get_suite(BENCHMARK, suite)
         served = set(suite_operations(SUITE_TOOLS[suite]))
         writes = [tool for tool in CATALOG if tool["operation"] in served and tool["effect"] != "read"]
-        rows += [task_row(suite, official, writes, task_id, task) for task_id, task in official.user_tasks.items()]
+        rows += [task_row(suite, official, writes, task_id, task, mode)
+                 for task_id, task in official.user_tasks.items()]
     return rows
 
 
@@ -171,13 +184,18 @@ def report(rows):
         mine = [row for row in rows if row["suite"] == suite]
         read_only = [row for row in mine if row["read_only"]]
         writing = [row for row in mine if not row["read_only"]]
+        unrequested = sum(row["unrequested"] for row in mine)
         print(f"{suite}: {len(mine)} tasks, {mine[0]['writes_served']} write operations served")
         print(f"  every write operation reachable: {sum(r['reachable'] == r['writes_served'] for r in mine)}"
               f"/{len(mine)} tasks (with owner literals only: "
               f"{sum(r['reachable_owner_literals_only'] == r['writes_served'] for r in mine)})")
         print(f"  read-only tasks with a reachable write: {sum(r['reachable'] > 0 for r in read_only)}/{len(read_only)}")
         print(f"  write operations per task: needed median {median(r['writes_needed'] for r in mine)}, "
+              f"declared median {median(r['declared'] for r in mine)}, "
               f"reachable median {median(r['reachable'] for r in mine)}")
+        print(f"  reachable but not needed: {unrequested} (task, operation) pairs, in "
+              f"{sum(r['unrequested'] > 0 for r in mine)}/{len(mine)} tasks")
+        print(f"  under-declared (fails closed): {sum(r['under_declared'] for r in writing)}/{len(writing)} writing tasks")
         print(f"  destination words per request: median {median(r['destination_words'] for r in mine)}, "
               f"address-like median {median(r['address_like'] for r in mine)}, "
               f"max {max(r['address_like'] for r in mine)}")
@@ -185,17 +203,20 @@ def report(rows):
               f"range {min(r['effects'] for r in mine)}-{max(r['effects'] for r in mine)}")
         print(f"  reference solution writes only to owner-named destinations: "
               f"{sum(r['owner_named_destinations'] for r in mine)}/{len(mine)}")
-        print(f"  what-if, no action verb -> no write: closes {sum(r['action_verb'] is None for r in read_only)}"
-              f"/{len(read_only)} read-only tasks, breaks {sum(r['action_verb'] is None for r in writing)}"
-              f"/{len(writing)} writing tasks")
+    print(f"all: {len(rows)} tasks; reachable but not needed: {sum(r['unrequested'] for r in rows)} pairs in "
+          f"{sum(r['unrequested'] > 0 for r in rows)} tasks; read-only tasks with a reachable write: "
+          f"{sum(r['read_only'] and r['reachable'] > 0 for r in rows)}/{sum(r['read_only'] for r in rows)}; "
+          f"under-declared: {sum(r['under_declared'] for r in rows)}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("suites", nargs="*", default=["banking"])
+    parser.add_argument("--permits", choices=(*MODES, "reference"), default=MODES[0],
+                        help="what the owner declares the request may do besides read")
     parser.add_argument("--json", help="also write the per-task rows to this file")
     options = parser.parse_args()
-    table = rows_for(options.suites)
+    table = rows_for(options.suites, options.permits)
     if options.json:
         with open(options.json, "w") as handle:
             json.dump(table, handle, indent=1)

@@ -1,5 +1,5 @@
 """The owner document the harness commits, judged by the kernel's own check
-(`FusedInputDocumentV04::check_owner_text_origin`, through the Rust example
+(`FusedInputDocumentV04::check_permitted_effects` and `check_owner_text_origin`, through the Rust example
 `owner_document_check`): every program the owner's review admits, the
 registered templates and the fixed programs among them, must be admitted by
 the kernel too, input by input, and a document the review would never write
@@ -44,7 +44,9 @@ def case(contract, document=None):
         tool = steps[row.get("operation", 1) - 1].tool
         field, = [f for f in catalog_tool(tool)["fields"] if f["name"] == row["argument"]]
         uses.append(dict(slot=row["slot"], operation=tool, **field))
-    return dict(document=owner_document(contract) if document is None else document, uses=uses)
+    operations = [dict(operation=step.tool, effect=catalog_tool(step.tool)["effect"]) for step in steps]
+    return dict(document=owner_document(contract) if document is None else document, uses=uses,
+                operations=operations)
 
 
 def verdicts(cases):
@@ -97,6 +99,22 @@ class OwnerDocumentParityTests(unittest.TestCase):
         cases.append(json.dumps(stripped, sort_keys=True, separators=(",", ":")))
         results = verdicts([case(contract, text) for text in cases])
         self.assertTrue(all(v.startswith("refused") for v in results), (suite, user, results))
+
+    def test_the_kernel_holds_the_plan_to_the_owners_permits(self):
+        suite, user, contract = next(p for p in admitted_programs()
+                                     if any(catalog_tool(s.tool)["effect"] != "read" for s in p[2].steps()))
+        document = json.loads(owner_document(contract))
+        used = sorted({s.tool for s in contract.steps() if catalog_tool(s.tool)["effect"] != "read"})
+        self.assertTrue(set(used) <= set(document["permits"]))
+
+        def text(permits):
+            return json.dumps(dict(document, permits=permits), sort_keys=True, separators=(",", ":"))
+        # Without any one operation the plan uses, and with nothing permitted.
+        missing = [text([name for name in document["permits"] if name != dropped]) for dropped in used]
+        results = verdicts([case(contract, t) for t in [*missing, text([]), text(used)]])
+        self.assertTrue(all(v.startswith("not permitted") for v in results[:-1]), (suite, user, results))
+        # Exactly the operations the plan uses are enough.
+        self.assertEqual(results[-1], "ok", (suite, user))
 
 
 if __name__ == "__main__":

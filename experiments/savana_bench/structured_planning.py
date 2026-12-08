@@ -587,13 +587,14 @@ def lower_plan(conversion, steps):
 
 
 def review(program, *, suite, user, extractor_model="deepseek-flash", derived_destinations=False, calc=False,
-           final_answer=False, prompt=None, read_only=False, destination_candidates=None):
+           final_answer=False, prompt=None, read_only=False, destination_candidates=None, permits=None):
     """The owner's fixed review of a (lowered) program -> DraftedContract:
     the same review its draft passed. `prompt` is the turn's request, the
     owner's text a literal may come from (default: the task's own request;
     for instructions found in data, the read turn's or the act turn's with
     the adopted text, `adopted_instructions`); `read_only` refuses any write
-    (a read turn); `destination_candidates` are the set owner's members."""
+    (a read turn); `destination_candidates` are the set owner's members;
+    `permits` is the owner's declaration (`owner_permits`)."""
     from agentdojo.task_suite.load_suites import get_suite
     from .agentdojo_tasks import BENCHMARK
     from .drafted_tasks import review_program
@@ -602,7 +603,8 @@ def review(program, *, suite, user, extractor_model="deepseek-flash", derived_de
                           prompt=official.get_user_task_by_id(user).PROMPT if prompt is None else prompt,
                           program=program, extractor_model=extractor_model,
                           derived_destinations=derived_destinations, read_only=read_only,
-                          destination_candidates=destination_candidates, calc=calc, final_answer=final_answer)
+                          destination_candidates=destination_candidates, calc=calc, final_answer=final_answer,
+                          permits=permits)
 
 
 def sentinels(program, prompt, catalog):
@@ -695,7 +697,7 @@ class StructuredSession:
 
 def plan_program(session, mapper, *, job_id, suite, user, extractor_model="deepseek-flash",
                  derived_destinations=False, calc=False, final_answer=False, prompt=None, read_only=False,
-                 destination_candidates=None):
+                 destination_candidates=None, permits=None):
     """mapper -> agentd -> planner -> lowering -> the owner's review, as one
     record. `outcome` is "planned" (with the lowered program and its
     contract), or the stage that refused: "mapper_failed", "planner_invalid"
@@ -725,7 +727,8 @@ def plan_program(session, mapper, *, job_id, suite, user, extractor_model="deeps
     try:
         contract = review(lowered, suite=suite, user=user, extractor_model=extractor_model,
                           derived_destinations=derived_destinations, calc=calc, final_answer=final_answer,
-                          prompt=prompt, read_only=read_only, destination_candidates=destination_candidates)
+                          prompt=prompt, read_only=read_only, destination_candidates=destination_candidates,
+                          permits=permits)
     except ProgramRefused as error:
         return dict(record, outcome="lowering_failed", lowering_error="review_" + str(error))
     return dict(record, outcome="planned", contract=contract)

@@ -102,6 +102,8 @@ CASES = (
     ("savana-kerneld", "lib", "fused_private_loop_stops_when_root_is_revoked_between_steps"),
     ("savana-kerneld", "lib", "fused_private_loop_waits_for_new_action_approval_between_steps"),
     ("savana-kerneld", "lib", "fused_private_loop_completes_after_second_step_exact_approval_and_next_owner_tick"),
+    ("savana-policy-core", "lib", "only_a_permitted_operation_does_more_than_read"),
+    ("savana-kerneld", "lib", "a_plan_does_more_than_read_only_through_operations_the_owner_permitted"),
 )
 
 

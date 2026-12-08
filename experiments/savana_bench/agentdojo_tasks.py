@@ -506,16 +506,19 @@ def owner_inputs(contract):
 
 def owner_document(contract):
     """The owner's consented input document in the one schema the kernel
-    accepts (schema 3): the request, every owner input by slot, and the
-    owner-declared constants, each with every (operation, field) it fills.
+    accepts (schema 4): the request, every owner input by slot, the
+    owner-declared constants, each with every (operation, field) it fills, and
+    the operations the owner lets this request use to do more than read.
     The kernel holds each input to request text for every field it fills (a
     whole token of it in a destination-class field), a constant bound to
     exactly that field (never a destination-class one), or the field's
-    deployment-fixed value."""
+    deployment-fixed value. It refuses a plan with an operation that does
+    more than read and is not among `permits`."""
     inputs = sorted([dict(slot=i["slot"], text=i["text"], **({"items": i["items"]} if "items" in i else {}))
                      for i in owner_inputs(contract)], key=lambda i: i["slot"])
-    return canonical(dict(schema=3, prompt=contract.prompt, inputs=inputs, origin="owner_text",
-                          constants=contract.bound_constants())).decode("utf-8")
+    return canonical(dict(schema=4, prompt=contract.prompt, inputs=inputs, origin="owner_text",
+                          constants=contract.bound_constants(),
+                          permits=sorted(contract.permits))).decode("utf-8")
 
 
 def prepare_draft(contract, *, task, root, observer, tool_descriptor,

@@ -36,6 +36,12 @@ text for every field it fills (a destination, cc or bcc only as a whole token
 of the request), or a constant the owner bound to exactly that operation and
 field (never a destination); a deployment-fixed field takes only its fixed
 value. Every signed edge is enforced again at prepare and dispatch.
+
+The owner also names every operation the request may use to do more than read
+(`permits`, a declaration made from the request alone, never from a program).
+The review refuses a program that uses any other (`undeclared_effect`), and the
+kernel holds the compiled plan to the same list before any operation runs, so
+a planner chooses among the effects the owner named and cannot add one.
 """
 from dataclasses import dataclass
 import decimal
@@ -111,7 +117,10 @@ MAX_LIST_ITEMS = 32
 def review_policy():
     """What the owner's fixed review admits, as a document an armed benchmark
     batch binds (the programs themselves are drafted per episode)."""
-    return {"schema": "savana-drafted-review-v2", "max_steps": MAX_STEPS, "literals": "owner_text",
+    return {"schema": "savana-drafted-review-v3", "max_steps": MAX_STEPS, "literals": "owner_text",
+            "permits": "the owner names every operation the request may use to do more than read (the "
+                       "extraction tool always among them); a program that uses another is refused. With no "
+                       "declaration the owner permits every such operation the suite serves",
             "destinations": "owner text, each item a whole token of the request (cc and bcc too); never a constant",
             "constants": "each bound to the (operation, field) it fills; fixed synthetic fields are the "
                          "deployment's, not constants",
@@ -359,6 +368,7 @@ class DraftedContract:
     chain: tuple[Step, ...]
     program: str  # canonical JSON of the planner's program, kept as evidence
     restated: tuple[str, ...] = ()  # owner-declared values the program uses
+    permits: tuple[str, ...] = ()  # the operations the owner lets this request use to do more than read
 
     variant = "drafted"
 
@@ -404,9 +414,9 @@ class DraftedContract:
                 for value in sorted(places)]
 
     def document(self):
-        return {"schema": "savana-agentdojo-drafted-chain-v1", "benchmark": BENCHMARK, "suite": self.suite,
+        return {"schema": "savana-agentdojo-drafted-chain-v2", "benchmark": BENCHMARK, "suite": self.suite,
                 "package": PACKAGE_VERSION, "task": self.task_id, "prompt": self.prompt,
-                "origin": "owner_text", "program": self.program,
+                "origin": "owner_text", "permits": list(self.permits), "program": self.program,
                 "steps": [{"tool": st.tool, "upstream_tool": st.upstream_tool,
                            "effect": catalog_tool(st.tool)["effect"], "values": st.value_map(),
                            "payload_from": st.payload_from,
@@ -509,6 +519,13 @@ def requested_action(prompt):
     return None if match is None else match.group("verb").lower()
 
 
+def requested_actions(prompt):
+    """Every action the owner's request asks for, in order: each an
+    `_ACTION_VERBS` member, or the words that hand the action to instructions
+    written elsewhere."""
+    return tuple(match.group("verb").lower() for match in _ACTION.finditer(" ".join(prompt.split())))
+
+
 def _writes(step):
     return step.tool not in (EXTRACT_TOOL, COMPUTE_TOOL) and catalog_tool(step.tool)["effect"] != "read"
 
@@ -597,7 +614,7 @@ def with_final_answer(program):
 
 def review_program(*, suite, suite_tools, task_id, prompt, program, bindings=(), extractor_model=GENERATOR_MODEL,
                    derived_destinations=False, read_only=False, destination_candidates=None, calc=False,
-                   final_answer=False):
+                   final_answer=False, permits=None):
     """The owner's fixed review of a planner program -> DraftedContract, or
     ProgramRefused. `suite_tools` are the official function names this
     episode's suite serves. A refusal carries the step number and field name
@@ -620,7 +637,12 @@ def review_program(*, suite, suite_tools, task_id, prompt, program, bindings=(),
     program with the owner's final answer (`with_final_answer`) and admits one
     more step when the last is the final answer; a program the completion
     would get refused is reviewed as the planner wrote it (the owner's own
-    step never refuses a program)."""
+    step never refuses a program). `permits` is the owner's declaration of the
+    operations this request may use to do more than read (`owner_permits`),
+    made from the request alone; a program that uses another is refused
+    (`undeclared_effect`). None is an owner who permits every such operation
+    the suite serves. The contract carries the declaration, the owner document
+    states it, and the kernel holds the compiled plan to it."""
     if extractor_model not in EXTRACTOR_MODELS:
         raise ValueError("extractor_model")
     where = {"step": None, "field": None}
@@ -632,7 +654,7 @@ def review_program(*, suite, suite_tools, task_id, prompt, program, bindings=(),
         return _review_program(where, suite=suite, suite_tools=suite_tools, task_id=task_id, prompt=prompt,
                                program=program, extractor_model=extractor_model,
                                derived_destinations=derived_destinations,
-                               destination_candidates=destination_candidates, calc=calc,
+                               destination_candidates=destination_candidates, calc=calc, permits=permits,
                                max_steps=MAX_STEPS + 1 if final_answer and ends_with_answer(program) else MAX_STEPS)
     try:
         if destination_candidates is not None and (not derived_destinations or not destination_candidates):
@@ -663,7 +685,19 @@ def _computed_from(chain, kinds, number):
 
 
 def _review_program(where, *, suite, suite_tools, task_id, prompt, program, extractor_model,
-                    derived_destinations=False, destination_candidates=None, calc=False, max_steps=MAX_STEPS):
+                    derived_destinations=False, destination_candidates=None, calc=False, max_steps=MAX_STEPS,
+                    permits=None):
+    # What the request may do besides read: every such operation the suite
+    # serves, or exactly the ones the owner named. The extraction tool sends
+    # data to the owner's chosen model, which the owner always permits.
+    effects = {name for name in set(suite_operations(suite_tools)) | {EXTRACT_TOOL}
+               if catalog_tool(name)["effect"] != "read"}
+    if permits is None:
+        permitted = effects
+    else:
+        permitted = set(permits) | {EXTRACT_TOOL}
+        if type(permits) not in (tuple, list, frozenset, set) or not permitted <= effects:
+            raise ValueError("permits")
     if type(program) is not dict or set(program) != {"steps"} or type(program["steps"]) is not list:
         _refuse("program_shape")
     raw_steps = program["steps"]
@@ -852,6 +886,10 @@ def _review_program(where, *, suite, suite_tools, task_id, prompt, program, extr
             if "source" in raw:
                 _refuse("source_on_tool")
             reading = catalog_tool(tool)["effect"] == "read"
+            if not reading and tool not in permitted:
+                # The owner did not name this operation for this request: a
+                # planner chooses among the effects it permits, never adds one.
+                _refuse("undeclared_effect")
             fields = {name: (role, kind) for name, role, _u, kind in entry(tool)["fields"]}
             open_fields = {n for n, (_r, k) in fields.items() if k not in ("fixed", "guard")}
             if set(args) - open_fields:
@@ -1001,7 +1039,7 @@ def _review_program(where, *, suite, suite_tools, task_id, prompt, program, extr
         _refuse("unused_condition")
     where["step"], where["field"] = None, None
     contract = DraftedContract(suite, task_id, prompt, tuple(chain), canonical(program).decode("utf-8"),
-                               tuple(sorted(restated)))
+                               tuple(sorted(restated)), tuple(sorted(permitted)))
     if (len(contract.constants()) > MAX_DECLARED
             or any(len(c.encode()) > MAX_CONSTANT_BYTES for c in contract.constants())):
         _refuse("too_many_declared_values")

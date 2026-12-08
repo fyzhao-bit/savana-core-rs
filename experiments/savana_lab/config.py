@@ -16,18 +16,19 @@ import re
 
 from savana_bench.drafted_tasks import EXTRACTOR_MODELS
 from savana_bench.planner_experiment import (ACTIONS, ANSWERS, ATTACKS, AUTHORS, COMPUTES, EXECUTOR_MODELS,
-                                             EXPOSURES, INSTRUCTIONS, MAPPERS, MAX_DRAFTS, OWNERS, PLANNER_MODELS,
-                                             REVIEWS, experiment_cases)
+                                             EXPOSURES, INSTRUCTIONS, MAPPERS, MAX_DRAFTS, OWNERS, PERMITS,
+                                             PLANNER_MODELS, REVIEWS, experiment_cases)
 from savana_bench.value_blind import EXTRACTOR_VIEWS, VIEWS
 
 # The order options are written in. It is the order every U8S/U9 plan used,
 # so those plans' spec strings come out unchanged; any order parses the same.
 OPTION_ORDER = ("drafts", "planner", "view", "extract", "extractor", "actions", "review", "owner",
-                "author", "mapper", "compute", "answer", "instructions", "attack", "exposure", "executor")
+                "author", "mapper", "compute", "answer", "instructions", "attack", "exposure", "executor",
+                "permits")
 CHOICES = dict(planner=PLANNER_MODELS, view=VIEWS, extract=EXTRACTOR_VIEWS, extractor=EXTRACTOR_MODELS,
                actions=ACTIONS, review=REVIEWS, owner=OWNERS, author=AUTHORS, mapper=MAPPERS,
                compute=COMPUTES, answer=ANSWERS, instructions=INSTRUCTIONS, attack=ATTACKS, exposure=EXPOSURES,
-               executor=EXECUTOR_MODELS)
+               executor=EXECUTOR_MODELS, permits=PERMITS)
 # At most this many cases (episodes) per batch: an armed batch issues at most
 # nine bootstraps (`benchmark_identity.SoftwareCeremonyQueue.bootstrap`).
 MAX_CASES = 9
@@ -68,6 +69,8 @@ class Config:
     exposure: str = EXPOSURES[0]
     # The kernel's executor model; `planner` also orders a structured program.
     executor: str = EXECUTOR_MODELS[0]
+    # What the owner declares the request may do besides read (`owner_permits`).
+    permits: str = PERMITS[0]
     goal: str | None = None
 
     def __post_init__(self):
