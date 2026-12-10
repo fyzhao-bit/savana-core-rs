@@ -1544,12 +1544,19 @@ mod native {
             startup: &VerifiedDaemonStartupV2,
             source: Arc<Mutex<Option<(u64, Digest32V2)>>>,
         ) -> Self {
+            // The tests of one process start in parallel, and a clock that
+            // steps in microseconds can give two of them the same reading:
+            // a counter keeps their directories apart.
+            static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let serial = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let nonce = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .expect("rollover directory clock")
                 .as_nanos();
-            let directory =
-                PathBuf::from("/tmp").join(format!("sv2-clients-{}-{nonce:x}", std::process::id()));
+            let directory = PathBuf::from("/tmp").join(format!(
+                "sv2-clients-{}-{nonce:x}-{serial}",
+                std::process::id()
+            ));
             fs::create_dir(&directory).expect("rollover listener directory");
             let agent_path = directory.join("agent.sock");
             let ingress_path = directory.join("ingress.sock");
