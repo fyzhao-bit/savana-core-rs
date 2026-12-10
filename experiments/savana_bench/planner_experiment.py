@@ -100,9 +100,10 @@ COMPUTES = ("table", "calc")
 ANSWERS = ("none", "final")
 # What the owner declares the request may do besides read (`owner_permits`):
 # nothing declared, so every operation the suite serves is permitted (`all`),
-# or the software owner's rule on the request text (`request`). The review and
-# the kernel both refuse a program that uses an operation outside it.
-PERMITS = ("all", "request")
+# or the software owner's rule on the request text: an action verb in request
+# form (`request`), or anywhere in the request (`mention`). The review and the
+# kernel both refuse a program that uses an operation outside it.
+PERMITS = ("all", "request", "mention")
 
 
 class InstructionsNotAdopted(RuntimeError):
@@ -169,8 +170,9 @@ def drafted_options(kind):
     (benign cases only) approves every destination shown (see OWNERS).
     `+executor=<model>` is the kernel's executor model (`chat_models`); the
     planner and extractor options take any registered model too.
-    `+permits=request` has the owner declare what the request may do besides
-    read (see PERMITS); a program that uses any other operation is refused."""
+    `+permits=request` or `+permits=mention` has the owner declare what the
+    request may do besides read (see PERMITS); a program that uses any other
+    operation is refused."""
     from .drafted_tasks import EXTRACTOR_MODELS
     from .value_blind import EXTRACTOR_VIEWS, VIEWS
     base, *options = kind.split("+")
